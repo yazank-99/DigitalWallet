@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Wallet Admin Dashboard</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --bg-2: #f3f4f6;
+      --card: #ffffff;
+      --border: #e5e7eb;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --indigo: #4f46e5;
+      --indigo-2: #6366f1;
+      --emerald: #10b981;
+      --emerald-dark: #059669;
+      --rose: #e11d48;
+      --amber: #d97706;
+      --input-bg: #f9fafb;
+      --hover: #f3f4f6;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
+      --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 9px 15px;
+      border-radius: 10px;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+    button:hover { background: var(--hover); border-color: #d1d5db; }
+    button.primary { background: var(--indigo); border-color: var(--indigo); color: #fff; box-shadow: 0 8px 20px rgba(79, 70, 229, 0.18); }
+    button.primary:hover { background: #4338ca; border-color: #4338ca; }
+    button.danger { background: var(--rose); border-color: var(--rose); color: #fff; box-shadow: 0 8px 20px rgba(225, 29, 72, 0.18); }
+    button.danger:hover { filter: brightness(0.95); }
+    button.ghost { background: var(--bg-2); border-color: var(--bg-2); color: var(--text); box-shadow: none; }
+    button.ghost:hover { background: var(--hover); border-color: var(--border); }
+    input, select {
+      font: inherit;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    input::placeholder { color: var(--muted); opacity: 0.85; }
+    input:focus, select:focus { border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16); }
+    label { display: block; margin: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+    .field { margin-bottom: 14px; }
+    .hidden { display: none !important; }
+    .notice {
+      background: rgba(225, 29, 72, 0.08);
+      border: 1px solid rgba(225, 29, 72, 0.35);
+      color: #be123c;
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 34px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: var(--shadow-lg);
+    }
+    .login-card h1 { margin: 0 0 4px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+    .login-card p.sub { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
+    header.topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+    }
+    header.topbar h1 { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; margin: 0; }
+    header.topbar .who { color: var(--muted); font-size: 12px; margin-right: 12px; }
+    nav.tabs {
+      display: flex;
+      gap: 4px;
+      padding: 0 24px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    nav.tabs button {
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      border-radius: 0;
+      color: var(--muted);
+      padding: 14px 14px;
+      font-weight: 600;
+      box-shadow: none;
+    }
+    nav.tabs button:hover { background: transparent; color: var(--text); border-color: transparent; }
+    nav.tabs button.active { color: var(--indigo); border-bottom-color: var(--indigo); }
+    main { padding: 24px; max-width: 1180px; margin: 0 auto; }
+    .toolbar { display: flex; gap: 12px; align-items: flex-end; margin-bottom: 16px; flex-wrap: wrap; }
+    .toolbar .field { margin: 0; min-width: 180px; }
+    .toolbar .grow { flex: 1; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; background: var(--bg-2); }
+    tbody tr { transition: background 0.15s ease; }
+    tbody tr:hover { background: var(--hover); }
+    tr:last-child td { border-bottom: none; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge.active { background: rgba(16, 185, 129, 0.14); color: var(--emerald-dark); }
+    .badge.deactivated { background: rgba(225, 29, 72, 0.12); color: #be123c; }
+    .badge.in_stock { background: rgba(16, 185, 129, 0.14); color: var(--emerald-dark); }
+    .badge.out_of_stock { background: rgba(217, 119, 6, 0.14); color: var(--amber); }
+    .badge.disabled { background: rgba(107, 114, 128, 0.14); color: var(--muted); }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .row-actions button { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+    .muted { color: var(--muted); }
+    .pager { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+    .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .status-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); }
+    .status-card .k { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .status-card .v { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    .section-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 18px; box-shadow: var(--shadow); }
+    .section-card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+      display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+    }
+    .modal { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 24px; width: 100%; max-width: 380px; box-shadow: var(--shadow-lg); }
+    .modal h3 { margin: 0 0 12px; font-size: 17px; font-weight: 800; }
+    .modal .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 60;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 16px; max-width: 320px; box-shadow: var(--shadow-lg); font-size: 14px;
+    }
+    .toast.err { border-color: var(--rose); color: #be123c; }
+    .toast.ok { border-color: var(--emerald); color: var(--emerald-dark); }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; }
+    .checkbox-row input { width: auto; }
+    .empty { padding: 28px; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <h1>Wallet Admin</h1>
+      <p class="sub">Restricted dashboard. Authorized administrators only.</p>
+      <div id="loginNotice" class="notice hidden"></div>
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginUsername">Username</label>
+          <input id="loginUsername" type="text" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" required />
+        </div>
+        <button class="primary" type="submit" style="width:100%">Sign in</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <h1>Wallet Admin Dashboard</h1>
+      <div>
+        <span id="adminWho" class="who"></span>
+        <button id="logoutBtn" class="ghost">Logout</button>
+      </div>
+    </header>
+    <nav class="tabs">
+      <button data-tab="users" class="active">Users &amp; Balances</button>
+      <button data-tab="transactions">Transactions</button>
+      <button data-tab="evouchers">E-Vouchers</button>
+      <button data-tab="server">Server Control</button>
+    </nav>
+    <main>
+      <section id="tab-users" class="tabpanel">
+        <div class="toolbar">
+          <div class="field grow">
+            <label for="userSearch">Search</label>
+            <input id="userSearch" type="text" placeholder="Filter by username, name, or phone" />
+          </div>
+          <button id="usersRefresh" class="primary">Refresh</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Username</th><th>Name</th><th>Phone</th><th>Balance</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </section>
+
+      <section id="tab-transactions" class="tabpanel hidden">
+        <div class="toolbar">
+          <div class="field grow">
+            <label for="txSearch">Search</label>
+            <input id="txSearch" type="text" placeholder="from, to, or reference" />
+          </div>
+          <div class="field">
+            <label for="txType">Type</label>
+            <select id="txType">
+              <option value="all">All</option>
+              <option value="send">Send</option>
+              <option value="request_payment">Request payment</option>
+            </select>
+          </div>
+          <button id="txApply" class="primary">Apply</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>From</th><th>To</th><th>Type</th><th>Amount</th><th>Reference</th><th>Note</th><th>Time</th></tr>
+          </thead>
+          <tbody id="txBody"></tbody>
+        </table>
+        <div class="pager">
+          <button id="txPrev">Prev</button>
+          <span id="txPageInfo" class="muted"></span>
+          <button id="txNext">Next</button>
+        </div>
+      </section>
+
+      <section id="tab-evouchers" class="tabpanel hidden">
+        <div class="section-card">
+          <h2>Create voucher</h2>
+          <form id="voucherForm">
+            <div class="form-grid">
+              <div class="field"><label for="vId">Voucher ID</label><input id="vId" type="text" required /></div>
+              <div class="field"><label for="vName">Name</label><input id="vName" type="text" required /></div>
+              <div class="field"><label for="vCategory">Category</label><input id="vCategory" type="text" required /></div>
+              <div class="field"><label for="vProduct">Product</label><input id="vProduct" type="text" required /></div>
+              <div class="field"><label for="vPrice">Price</label><input id="vPrice" type="number" step="0.01" min="0" required /></div>
+              <div class="field"><label for="vStock">Stock</label><input id="vStock" type="number" step="1" min="0" required /></div>
+              <div class="field"><label for="vImage">Image URL (optional)</label><input id="vImage" type="text" /></div>
+              <div class="field">
+                <label>&nbsp;</label>
+                <div class="checkbox-row"><input id="vActive" type="checkbox" checked /><span>Active</span></div>
+              </div>
+            </div>
+            <div style="margin-top:12px"><button class="primary" type="submit">Create voucher</button></div>
+          </form>
+        </div>
+        <div class="toolbar">
+          <div class="grow"></div>
+          <button id="vouchersRefresh" class="primary">Refresh</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Voucher ID</th><th>Name</th><th>Category</th><th>Product</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="vouchersBody"></tbody>
+        </table>
+      </section>
+
+      <section id="tab-server" class="tabpanel hidden">
+        <div class="toolbar">
+          <div class="grow"></div>
+          <button id="healthRefresh" class="primary">Refresh status</button>
+        </div>
+        <div id="statusGrid" class="status-grid"></div>
+        <div class="section-card">
+          <h2>Server control</h2>
+          <p class="muted">Shutdown simulates a global outage. Restart restores service.</p>
+          <div class="row-actions">
+            <button id="shutdownBtn" class="danger">Shutdown Server</button>
+            <button id="restartBtn" class="primary">Restart Server</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="balanceOverlay" class="overlay hidden">
+    <div class="modal">
+      <h3>Adjust balance</h3>
+      <p id="balanceTarget" class="muted"></p>
+      <div class="field">
+        <label for="balanceInput">New balance (JOD)</label>
+        <input id="balanceInput" type="number" step="0.01" min="0" />
+      </div>
+      <div class="actions">
+        <button id="balanceCancel" class="ghost">Cancel</button>
+        <button id="balanceSave" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="stockOverlay" class="overlay hidden">
+    <div class="modal">
+      <h3>Update stock</h3>
+      <p id="stockTarget" class="muted"></p>
+      <div class="field">
+        <label for="stockInput">New stock</label>
+        <input id="stockInput" type="number" step="1" min="0" />
+      </div>
+      <div class="actions">
+        <button id="stockCancel" class="ghost">Cancel</button>
+        <button id="stockSave" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="shutdownOverlay" class="overlay hidden">
+    <div class="modal">
+      <h3>Confirm shutdown</h3>
+      <p class="muted">This shuts down the server for all users until a restart. Continue?</p>
+      <div class="actions">
+        <button id="shutdownCancel" class="ghost">Cancel</button>
+        <button id="shutdownConfirm" class="danger">Shutdown</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function el(id) { return document.getElementById(id); }
+
+    function showToast(message, kind) {
+      const prev = document.querySelector(".toast");
+      if (prev) prev.remove();
+      const node = document.createElement("div");
+      node.className = "toast " + (kind === "err" ? "err" : "ok");
+      node.textContent = message;
+      document.body.appendChild(node);
+      setTimeout(() => { node.remove(); }, 3500);
+    }
+
+    function getToken() { return sessionStorage.getItem("adminToken"); }
+
+    function clearSession() { sessionStorage.removeItem("adminToken"); }
+
+    function showLogin(noticeText) {
+      clearSession();
+      el("appView").classList.add("hidden");
+      el("loginView").classList.remove("hidden");
+      const notice = el("loginNotice");
+      if (noticeText) {
+        notice.textContent = noticeText;
+        notice.classList.remove("hidden");
+      } else {
+        notice.textContent = "";
+        notice.classList.add("hidden");
+      }
+    }
+
+    function showApp() {
+      el("loginView").classList.add("hidden");
+      el("appView").classList.remove("hidden");
+    }
+
+    class SessionExpired extends Error {}
+
+    async function api(path, opts) {
+      opts = opts || {};
+      const headers = {};
+      const token = getToken();
+      if (token) headers["Authorization"] = "Bearer " + token;
+      let body;
+      if (opts.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+        body = JSON.stringify(opts.body);
+      }
+      const res = await fetch(path, { method: opts.method || "GET", headers, body });
+      let data = {};
+      try { data = await res.json(); } catch (e) { data = {}; }
+      if (res.status === 401) {
+        showLogin("Session expired");
+        throw new SessionExpired("unauthorized");
+      }
+      return { status: res.status, data };
+    }
+
+    function handleError(err, fallback) {
+      if (err instanceof SessionExpired) return;
+      showToast(fallback || "Something went wrong", "err");
+    }
+
+    function apiMessage(data, fallback) {
+      if (data && typeof data.message === "string") return data.message;
+      return fallback;
+    }
+
+    const loginForm = el("loginForm");
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = el("loginUsername").value;
+      const password = el("loginPassword").value;
+      try {
+        const res = await fetch("/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        let data = {};
+        try { data = await res.json(); } catch (e2) { data = {}; }
+        if (res.status === 200 && data.data && data.data.adminToken) {
+          sessionStorage.setItem("adminToken", data.data.adminToken);
+          el("loginPassword").value = "";
+          el("loginNotice").classList.add("hidden");
+          showApp();
+          el("adminWho").textContent = "Signed in as " + (username || "admin");
+          selectTab("users");
+          return;
+        }
+        if (res.status === 429) {
+          el("loginNotice").textContent = apiMessage(data, "Too many failed login attempts. Try again later.");
+        } else {
+          el("loginNotice").textContent = apiMessage(data, "Invalid admin credentials");
+        }
+        el("loginNotice").classList.remove("hidden");
+      } catch (err) {
+        el("loginNotice").textContent = "Unable to reach the server";
+        el("loginNotice").classList.remove("hidden");
+      }
+    });
+
+    el("logoutBtn").addEventListener("click", () => { showLogin(""); });
+
+    const tabButtons = document.querySelectorAll("nav.tabs button");
+    function selectTab(name) {
+      tabButtons.forEach((b) => { b.classList.toggle("active", b.getAttribute("data-tab") === name); });
+      document.querySelectorAll(".tabpanel").forEach((p) => { p.classList.add("hidden"); });
+      el("tab-" + name).classList.remove("hidden");
+      if (name === "users") loadUsers();
+      else if (name === "transactions") loadTransactions();
+      else if (name === "evouchers") loadVouchers();
+      else if (name === "server") loadHealth();
+    }
+    tabButtons.forEach((b) => {
+      b.addEventListener("click", () => { selectTab(b.getAttribute("data-tab")); });
+    });
+
+    let usersCache = [];
+
+    async function loadUsers() {
+      try {
+        const { data } = await api("/admin/users");
+        usersCache = (data && data.data && Array.isArray(data.data.users)) ? data.data.users : [];
+        renderUsers();
+      } catch (err) { handleError(err, "Failed to load users"); }
+    }
+
+    function renderUsers() {
+      const term = el("userSearch").value.trim().toLowerCase();
+      const rows = usersCache.filter((u) => {
+        if (!term) return true;
+        return [u.username, u.name, u.phone].some((f) => String(f || "").toLowerCase().includes(term));
+      });
+      const body = el("usersBody");
+      if (rows.length === 0) {
+        body.innerHTML = '<tr><td colspan="6"><div class="empty">No users found</div></td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map((u) => {
+        const status = u.status === "deactivated" ? "deactivated" : "active";
+        const toggleLabel = status === "active" ? "Deactivate" : "Reactivate";
+        const toggleTo = status === "active" ? "deactivated" : "active";
+        const bal = (typeof u.balance === "number") ? u.balance.toFixed(2) : escapeHtml(u.balance);
+        return "<tr>"
+          + "<td>" + escapeHtml(u.username) + "</td>"
+          + "<td>" + escapeHtml(u.name) + "</td>"
+          + "<td>" + escapeHtml(u.phone) + "</td>"
+          + "<td>" + bal + " " + escapeHtml(u.currency || "JOD") + "</td>"
+          + '<td><span class="badge ' + status + '">' + escapeHtml(status) + "</span></td>"
+          + '<td><div class="row-actions">'
+          + '<button data-action="toggle" data-id="' + escapeHtml(u._id) + '" data-to="' + toggleTo + '">' + toggleLabel + "</button>"
+          + '<button data-action="balance" data-id="' + escapeHtml(u._id) + '" data-username="' + escapeHtml(u.username) + '" data-balance="' + escapeHtml(bal) + '">Adjust Balance</button>'
+          + "</div></td>"
+          + "</tr>";
+      }).join("");
+    }
+
+    el("usersRefresh").addEventListener("click", loadUsers);
+    el("userSearch").addEventListener("input", renderUsers);
+
+    el("usersBody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const action = btn.getAttribute("data-action");
+      const id = btn.getAttribute("data-id");
+      if (action === "toggle") {
+        const to = btn.getAttribute("data-to");
+        try {
+          const { status, data } = await api("/admin/users/" + encodeURIComponent(id) + "/status", { method: "PATCH", body: { status: to } });
+          if (status === 200) { showToast("User " + (to === "active" ? "reactivated" : "deactivated"), "ok"); loadUsers(); }
+          else showToast(apiMessage(data, "Update failed"), "err");
+        } catch (err) { handleError(err, "Update failed"); }
+      } else if (action === "balance") {
+        openBalanceModal(id, btn.getAttribute("data-username"), btn.getAttribute("data-balance"));
+      }
+    });
+
+    let balanceTargetId = null;
+    function openBalanceModal(id, username, current) {
+      balanceTargetId = id;
+      el("balanceTarget").textContent = "Account: " + username;
+      el("balanceInput").value = current;
+      el("balanceOverlay").classList.remove("hidden");
+    }
+    function closeBalanceModal() { balanceTargetId = null; el("balanceOverlay").classList.add("hidden"); }
+    el("balanceCancel").addEventListener("click", closeBalanceModal);
+    el("balanceSave").addEventListener("click", async () => {
+      if (!balanceTargetId) return;
+      const value = Number(el("balanceInput").value);
+      if (!Number.isFinite(value)) { showToast("Enter a valid number", "err"); return; }
+      try {
+        const { status, data } = await api("/admin/users/" + encodeURIComponent(balanceTargetId) + "/balance", { method: "PATCH", body: { balance: value } });
+        if (status === 200) { showToast("Balance updated", "ok"); closeBalanceModal(); loadUsers(); }
+        else showToast(apiMessage(data, "Update failed"), "err");
+      } catch (err) { handleError(err, "Update failed"); }
+    });
+
+    let txPage = 1;
+    let txTotalPages = 1;
+
+    async function loadTransactions() {
+      const params = new URLSearchParams();
+      params.set("page", String(txPage));
+      params.set("limit", "20");
+      const type = el("txType").value;
+      if (type && type !== "all") params.set("type", type);
+      const search = el("txSearch").value.trim();
+      if (search) params.set("search", search);
+      try {
+        const { status, data } = await api("/admin/transactions?" + params.toString());
+        if (status !== 200) { showToast(apiMessage(data, "Failed to load transactions"), "err"); return; }
+        const d = data.data || {};
+        const list = Array.isArray(d.transactions) ? d.transactions : [];
+        const pg = d.pagination || { total: 0, page: 1, totalPages: 1 };
+        txTotalPages = pg.totalPages || 1;
+        renderTransactions(list);
+        el("txPageInfo").textContent = "Page " + pg.page + " of " + (pg.totalPages || 1) + " (" + pg.total + " total)";
+        el("txPrev").disabled = (pg.page <= 1);
+        el("txNext").disabled = (pg.page >= (pg.totalPages || 1));
+      } catch (err) { handleError(err, "Failed to load transactions"); }
+    }
+
+    function renderTransactions(list) {
+      const body = el("txBody");
+      if (list.length === 0) {
+        body.innerHTML = '<tr><td colspan="7"><div class="empty">No transactions</div></td></tr>';
+        return;
+      }
+      body.innerHTML = list.map((t) => {
+        const amount = (typeof t.amount === "number") ? t.amount.toFixed(2) : escapeHtml(t.amount);
+        const when = t.createdAt ? new Date(t.createdAt).toLocaleString() : "";
+        return "<tr>"
+          + "<td>" + escapeHtml(t.from) + "</td>"
+          + "<td>" + escapeHtml(t.to) + "</td>"
+          + "<td>" + escapeHtml(t.type) + "</td>"
+          + "<td>" + amount + " " + escapeHtml(t.currency || "JOD") + "</td>"
+          + "<td>" + escapeHtml(t.reference) + "</td>"
+          + "<td>" + escapeHtml(t.note) + "</td>"
+          + "<td>" + escapeHtml(when) + "</td>"
+          + "</tr>";
+      }).join("");
+    }
+
+    el("txApply").addEventListener("click", () => { txPage = 1; loadTransactions(); });
+    el("txSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { txPage = 1; loadTransactions(); } });
+    el("txPrev").addEventListener("click", () => { if (txPage > 1) { txPage -= 1; loadTransactions(); } });
+    el("txNext").addEventListener("click", () => { if (txPage < txTotalPages) { txPage += 1; loadTransactions(); } });
+
+    async function loadVouchers() {
+      try {
+        const { status, data } = await api("/admin/evouchers");
+        if (status !== 200) { showToast(apiMessage(data, "Failed to load vouchers"), "err"); return; }
+        const list = (data.data && Array.isArray(data.data.vouchers)) ? data.data.vouchers : [];
+        renderVouchers(list);
+      } catch (err) { handleError(err, "Failed to load vouchers"); }
+    }
+
+    function renderVouchers(list) {
+      const body = el("vouchersBody");
+      if (list.length === 0) {
+        body.innerHTML = '<tr><td colspan="8"><div class="empty">No vouchers</div></td></tr>';
+        return;
+      }
+      body.innerHTML = list.map((v) => {
+        const price = (typeof v.price === "number") ? v.price.toFixed(2) : escapeHtml(v.price);
+        const st = v.adminStatus || (v.isActive ? (v.stock > 0 ? "in_stock" : "out_of_stock") : "disabled");
+        return "<tr>"
+          + "<td>" + escapeHtml(v.voucherId) + "</td>"
+          + "<td>" + escapeHtml(v.name) + "</td>"
+          + "<td>" + escapeHtml(v.category) + "</td>"
+          + "<td>" + escapeHtml(v.product) + "</td>"
+          + "<td>" + price + " " + escapeHtml(v.currency || "JOD") + "</td>"
+          + "<td>" + escapeHtml(v.stock) + "</td>"
+          + '<td><span class="badge ' + escapeHtml(st) + '">' + escapeHtml(st) + "</span></td>"
+          + '<td><div class="row-actions">'
+          + '<button data-action="stock" data-id="' + escapeHtml(v.voucherId) + '" data-stock="' + escapeHtml(v.stock) + '">Update Stock</button>'
+          + '<button data-action="toggle" data-id="' + escapeHtml(v.voucherId) + '" data-enable="' + (st === "disabled" ? "true" : "false") + '">' + (st === "disabled" ? "Enable" : "Disable") + "</button>"
+          + "</div></td>"
+          + "</tr>";
+      }).join("");
+    }
+
+    el("vouchersRefresh").addEventListener("click", loadVouchers);
+
+    el("vouchersBody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const action = btn.getAttribute("data-action");
+      if (action === "stock") {
+        openStockModal(btn.getAttribute("data-id"), btn.getAttribute("data-stock"));
+      } else if (action === "toggle") {
+        const id = btn.getAttribute("data-id");
+        const enable = btn.getAttribute("data-enable") === "true";
+        try {
+          const { status, data } = await api("/admin/evouchers/" + encodeURIComponent(id), { method: "PATCH", body: { isActive: enable } });
+          if (status === 200) { showToast(enable ? "Voucher enabled" : "Voucher disabled", "ok"); loadVouchers(); }
+          else showToast(apiMessage(data, "Update failed"), "err");
+        } catch (err) { handleError(err, "Update failed"); }
+      }
+    });
+
+    let stockTargetId = null;
+    function openStockModal(id, current) {
+      stockTargetId = id;
+      el("stockTarget").textContent = "Voucher: " + id;
+      el("stockInput").value = current;
+      el("stockOverlay").classList.remove("hidden");
+    }
+    function closeStockModal() { stockTargetId = null; el("stockOverlay").classList.add("hidden"); }
+    el("stockCancel").addEventListener("click", closeStockModal);
+    el("stockSave").addEventListener("click", async () => {
+      if (!stockTargetId) return;
+      const value = Number(el("stockInput").value);
+      if (!Number.isInteger(value) || value < 0) { showToast("Stock must be a whole number >= 0", "err"); return; }
+      try {
+        const { status, data } = await api("/admin/evouchers/" + encodeURIComponent(stockTargetId) + "/stock", { method: "PATCH", body: { stock: value } });
+        if (status === 200) { showToast("Stock updated", "ok"); closeStockModal(); loadVouchers(); }
+        else showToast(apiMessage(data, "Update failed"), "err");
+      } catch (err) { handleError(err, "Update failed"); }
+    });
+
+    el("voucherForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        voucherId: el("vId").value.trim(),
+        name: el("vName").value.trim(),
+        category: el("vCategory").value.trim(),
+        product: el("vProduct").value.trim(),
+        price: Number(el("vPrice").value),
+        stock: parseInt(el("vStock").value, 10),
+        isActive: el("vActive").checked,
+      };
+      const img = el("vImage").value.trim();
+      if (img) payload.imageUrl = img;
+      try {
+        const { status, data } = await api("/admin/evouchers", { method: "POST", body: payload });
+        if (status === 201) {
+          showToast("Voucher created", "ok");
+          el("voucherForm").reset();
+          el("vActive").checked = true;
+          loadVouchers();
+        } else {
+          showToast(apiMessage(data, "Create failed"), "err");
+        }
+      } catch (err) { handleError(err, "Create failed"); }
+    });
+
+    async function loadHealth() {
+      try {
+        const res = await fetch("/api/server/health");
+        let data = {};
+        try { data = await res.json(); } catch (e) { data = {}; }
+        const d = data.data || {};
+        const cards = [
+          ["Server", d.serverStatus || "unknown"],
+          ["Database", d.databaseStatus || "unknown"],
+          ["Active user shutdowns", (d.activeUserShutdowns !== undefined ? d.activeUserShutdowns : "-")],
+          ["Uptime (s)", (d.uptime !== undefined ? Math.round(d.uptime) : "-")],
+        ];
+        el("statusGrid").innerHTML = cards.map((c) =>
+          '<div class="status-card"><div class="k">' + escapeHtml(c[0]) + '</div><div class="v">' + escapeHtml(c[1]) + "</div></div>"
+        ).join("");
+      } catch (err) {
+        el("statusGrid").innerHTML = '<div class="status-card"><div class="k">Server</div><div class="v">unreachable</div></div>';
+      }
+    }
+
+    el("healthRefresh").addEventListener("click", loadHealth);
+
+    el("shutdownBtn").addEventListener("click", () => { el("shutdownOverlay").classList.remove("hidden"); });
+    el("shutdownCancel").addEventListener("click", () => { el("shutdownOverlay").classList.add("hidden"); });
+    el("shutdownConfirm").addEventListener("click", async () => {
+      el("shutdownOverlay").classList.add("hidden");
+      try {
+        const { status, data } = await api("/admin/shutdown", { method: "POST", body: {} });
+        if (status === 200) showToast("Server shut down", "ok");
+        else showToast(apiMessage(data, "Shutdown failed"), "err");
+        loadHealth();
+      } catch (err) { handleError(err, "Shutdown failed"); }
+    });
+
+    el("restartBtn").addEventListener("click", async () => {
+      try {
+        const { status, data } = await api("/admin/restart", { method: "POST", body: {} });
+        if (status === 200) showToast("Server restarted", "ok");
+        else showToast(apiMessage(data, "Restart failed"), "err");
+        loadHealth();
+      } catch (err) { handleError(err, "Restart failed"); }
+    });
+
+    if (getToken()) {
+      showApp();
+      el("adminWho").textContent = "Signed in";
+      selectTab("users");
+    } else {
+      showLogin("");
+    }
+  </script>
+</body>
+</html>

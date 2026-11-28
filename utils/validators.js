@@ -15,6 +15,8 @@ const {
   round2,
 } = require("../config/financialRules");
 
+const exactIgnoreCase = (value) => new RegExp("^" + value.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i");
+
 async function requireActiveUser(req, res, next) {
   const user = await User.findById(req.user.userId);
 
@@ -179,7 +181,7 @@ async function lookupTarget(trimmedValue, actor, opts) {
 
   const query = /^07\d{8}$/.test(trimmedValue)
     ? { phone: trimmedValue }
-    : { username: trimmedValue };
+    : { username: exactIgnoreCase(trimmedValue) };
 
   const target = await User.findOne(query);
 
@@ -350,6 +352,7 @@ function hashPayload(action, target, amount, note, reference) {
 }
 
 module.exports = {
+  exactIgnoreCase,
   requireActiveUser,
   validateAmount,
   validateTargetValue,

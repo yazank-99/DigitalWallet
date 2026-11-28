@@ -22,6 +22,7 @@ const {
   MAX_REQUEST_EXPIRY_SECONDS,
 } = require("./config/financialRules");
 const {
+  exactIgnoreCase,
   requireActiveUser,
   validateAmount,
   validateTargetValue,
@@ -36,9 +37,31 @@ const {
 const sessions = {};
 
 const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use((req, res, next) => {
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  next();
+});
 app.use(cors());
 app.use(express.json());
 app.use(express.static("public"));
+
+app.use((req, res, next) => {
+  const sendJson = res.json.bind(res);
+  res.json = (body) => {
+    if (body && body.success === false && typeof body.error === "string") {
+      return sendJson({
+        success: false,
+        error: body.error,
+        message: typeof body.message === "string" ? body.message : "Request failed",
+      });
+    }
+    return sendJson(body);
+  };
+  next();
+});
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-insecure-jwt-secret-change-me";
 const PUBLIC_TOKEN_SECRET = process.env.PUBLIC_TOKEN_SECRET || "dev-insecure-public-token-secret-change-me";
@@ -51,17 +74,14 @@ app.get("/health", (req, res) => {
 app.use((req, res, next) => {
   if (!serverState.isAdminShutDown()) return next();
   const allowed =
-    (req.method === "POST" && (req.path === "/admin/shutdown" || req.path === "/admin/restart")) ||
-    (req.method === "GET" && req.path === "/admin/users") ||
+    (req.method === "POST" && (req.path === "/admin/login" || req.path === "/admin/shutdown" || req.path === "/admin/restart")) ||
+    (req.method === "GET" && (req.path === "/admin.html" || req.path === "/admin/users")) ||
     (req.method === "GET" && req.path === "/api/server/health");
   if (allowed) return next();
   return res.status(503).json({
     success: false,
     error: "ADMIN_SHUTDOWN",
-    message: "All servers are shut down by admin. Send POST /admin/restart with admin credentials to recover.",
-    scope: "global",
-    dbConnectedBit: 0,
-    dbDisconnectedBit: 1,
+    message: "Service unavailable",
   });
 });
 
@@ -71,9 +91,7 @@ function requireDbConnected(req, res, next) {
     return res.status(503).json({
       success: false,
       error: "DATABASE_DISCONNECTED",
-      message: "Database is disconnected",
-      dbConnectedBit: 0,
-      dbDisconnectedBit: 1,
+      message: "Service unavailable",
     });
   }
   next();
@@ -85,18 +103,70 @@ function checkUserShutdown(req, res, next) {
     return res.status(503).json({
       success: false,
       error: "USER_SERVER_SHUTDOWN",
-      message: "Your server session is shut down. Send POST /api/server/restart to recover.",
-      scope: "user-only",
-      dbConnectedBit: 0,
-      dbDisconnectedBit: 1,
-      hint: "Only YOUR user is blocked across the training ports. Other users are unaffected.",
+      message: "Service unavailable",
     });
   }
   next();
 }
 
 
+const adminLoginAttempts = {};
+const ADMIN_LOGIN_MAX_FAILURES = 10;
+const ADMIN_LOGIN_WINDOW_MS = 10 * 60 * 1000;
+
+function getClientIp(req) {
+  return req.ip || (req.socket && req.socket.remoteAddress) || "unknown";
+}
+
+function isAdminLoginRateLimited(ip) {
+  const rec = adminLoginAttempts[ip];
+  if (!rec) return false;
+  if (Date.now() - rec.firstAt > ADMIN_LOGIN_WINDOW_MS) {
+    delete adminLoginAttempts[ip];
+    return false;
+  }
+  return rec.count >= ADMIN_LOGIN_MAX_FAILURES;
+}
+
+function recordFailedAdminLogin(ip) {
+  const now = Date.now();
+  const rec = adminLoginAttempts[ip];
+  if (!rec || now - rec.firstAt > ADMIN_LOGIN_WINDOW_MS) {
+    adminLoginAttempts[ip] = { count: 1, firstAt: now };
+  } else {
+    rec.count += 1;
+  }
+}
+
+function clearAdminLoginAttempts(ip) {
+  delete adminLoginAttempts[ip];
+}
+
 function verifyAdmin(req, res, next) {
+  const authHeader = req.headers["authorization"];
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.split(" ")[1];
+    let decoded;
+    try {
+      decoded = jwt.verify(token, JWT_SECRET);
+    } catch (err) {
+      return res.status(401).json({
+        success: false,
+        error: "ADMIN_CREDENTIALS_REQUIRED",
+        message: "Admin authentication required",
+      });
+    }
+    if (!decoded || decoded.role !== "admin") {
+      return res.status(403).json({
+        success: false,
+        error: "INVALID_ADMIN_CREDENTIALS",
+        message: "Invalid admin credentials",
+      });
+    }
+    req.admin = { username: decoded.username };
+    return next();
+  }
+
   let username;
   let password;
   if (req.method === "GET") {
@@ -110,7 +180,7 @@ function verifyAdmin(req, res, next) {
     return res.status(401).json({
       success: false,
       error: "ADMIN_CREDENTIALS_REQUIRED",
-      message: "Admin credentials are required (request body or X-Admin-Username / X-Admin-Password headers)",
+      message: "Admin credentials are required",
     });
   }
   if (username !== process.env.ADMIN_USERNAME || password !== process.env.ADMIN_PASSWORD) {
@@ -172,9 +242,8 @@ function verifyPublicToken(req, res, next) {
   if (!publicToken) {
     return res.status(401).json({
       success: false,
-      error: "MISSING_PUBLIC_TOKEN",
-      message: "X-Public-Token header is required",
-      hint: "Call POST /api/auth/public-token first to get a public token, then send it in header: X-Public-Token: <your_token>",
+      error: "UNAUTHORIZED",
+      message: "Authentication token is required",
     });
   }
 
@@ -185,24 +254,17 @@ function verifyPublicToken(req, res, next) {
     if (!sessions[decoded.sessionId]) {
       return res.status(401).json({
         success: false,
-        error: "SESSION_EXPIRED",
-        message: "Session not found or expired. Please get a new public token",
+        error: "UNAUTHORIZED",
+        message: "Invalid authentication token",
       });
     }
 
     next();
   } catch (err) {
-    if (err.name === "TokenExpiredError") {
-      return res.status(401).json({
-        success: false,
-        error: "PUBLIC_TOKEN_EXPIRED",
-        message: "Public token has expired (valid for 10 minutes). Get a new one from POST /api/auth/public-token",
-      });
-    }
     return res.status(401).json({
       success: false,
-      error: "INVALID_PUBLIC_TOKEN",
-      message: "Public token is malformed or invalid",
+      error: "UNAUTHORIZED",
+      message: "Invalid authentication token",
     });
   }
 }
@@ -214,20 +276,16 @@ async function verifyBearerToken(req, res, next) {
   if (!authHeader) {
     return res.status(401).json({
       success: false,
-      error: "MISSING_AUTH_HEADER",
-      message: "Authorization header is required",
-      hint: "Add header: Authorization: Bearer <your_token>",
-      requiredFormat: "Bearer eyJhbGciOi...",
+      error: "UNAUTHORIZED",
+      message: "Authentication token is required",
     });
   }
 
   if (!authHeader.startsWith("Bearer ")) {
     return res.status(401).json({
       success: false,
-      error: "INVALID_AUTH_FORMAT",
-      message: "Authorization header must start with 'Bearer '",
-      received: authHeader.substring(0, 20) + "...",
-      requiredFormat: "Bearer <your_token>",
+      error: "UNAUTHORIZED",
+      message: "Invalid authentication token",
     });
   }
 
@@ -236,9 +294,8 @@ async function verifyBearerToken(req, res, next) {
   if (!token || token === "undefined" || token === "null") {
     return res.status(401).json({
       success: false,
-      error: "EMPTY_TOKEN",
-      message: "Bearer token value is empty or invalid",
-      hint: "Login first at POST /api/auth/login to get a bearer token",
+      error: "UNAUTHORIZED",
+      message: "Invalid authentication token",
     });
   }
 
@@ -246,7 +303,10 @@ async function verifyBearerToken(req, res, next) {
   try {
     decoded = jwt.verify(token, JWT_SECRET);
   } catch (err) {
-    return res.status(401).json({ success: false, error: "TOKEN_EXPIRED", message: "Token expired" });
+    if (err.name === "TokenExpiredError") {
+      return res.status(401).json({ success: false, error: "TOKEN_EXPIRED", message: "Token expired" });
+    }
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Invalid authentication token" });
   }
 
   if (mongoose.connection.readyState === 1) {
@@ -269,8 +329,7 @@ function requireJsonBody(req, res, next) {
     return res.status(400).json({
       success: false,
       error: "EMPTY_BODY",
-      message: "Request body is empty. JSON body is required",
-      hint: "Make sure Content-Type header is set to 'application/json' and body contains valid JSON",
+      message: "Request body is required",
     });
   }
   next();
@@ -309,11 +368,7 @@ const requestOtpHandler = async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "VALIDATION_ERROR",
-      message: "Bad Request - Missing required fields",
-      requiredFields: ["phone"],
-      missingFields: validation.missing,
-      validationErrors: validation.errors,
-      example: { phone: "0791234567" },
+      message: "Phone number is required",
     });
   }
 
@@ -324,10 +379,7 @@ const requestOtpHandler = async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "INVALID_PHONE_FORMAT",
-      message: "Phone number must be a valid Jordanian number starting with 07 (10 digits)",
-      received: phone,
-      expectedFormat: "07XXXXXXXX",
-      example: "0791234567",
+      message: "Invalid phone number format",
     });
   }
 
@@ -357,10 +409,7 @@ const requestOtpHandler = async (req, res) => {
     return res.status(503).json({
       success: false,
       error: "USER_SERVER_SHUTDOWN",
-      message: "Your server session is shut down. Send POST /api/server/restart to recover.",
-      scope: "user-only",
-      dbConnectedBit: 0,
-      dbDisconnectedBit: 1,
+      message: "Service unavailable",
     });
   }
 
@@ -393,11 +442,7 @@ const resendOtpHandler = async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "VALIDATION_ERROR",
-      message: "Bad Request - Missing required fields",
-      requiredFields: ["phone"],
-      missingFields: validation.missing,
-      validationErrors: validation.errors,
-      example: { phone: "0791234567" },
+      message: "Phone number is required",
     });
   }
 
@@ -406,10 +451,7 @@ const resendOtpHandler = async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "INVALID_PHONE_FORMAT",
-      message: "Phone number must be a valid Jordanian number starting with 07 (10 digits)",
-      received: phone,
-      expectedFormat: "07XXXXXXXX",
-      example: "0791234567",
+      message: "Invalid phone number format",
     });
   }
 
@@ -428,10 +470,7 @@ const resendOtpHandler = async (req, res) => {
     return res.status(503).json({
       success: false,
       error: "USER_SERVER_SHUTDOWN",
-      message: "Your server session is shut down. Send POST /api/server/restart to recover.",
-      scope: "user-only",
-      dbConnectedBit: 0,
-      dbDisconnectedBit: 1,
+      message: "Service unavailable",
     });
   }
 
@@ -463,11 +502,7 @@ const verifyOtpHandler = async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "VALIDATION_ERROR",
-      message: "Bad Request - Missing required fields",
-      requiredFields: ["phone", "otp"],
-      missingFields: validation.missing,
-      validationErrors: validation.errors,
-      example: { phone: "0791234567", otp: "00000" },
+      message: "Phone number and 5-digit OTP are required",
     });
   }
 
@@ -479,8 +514,6 @@ const verifyOtpHandler = async (req, res) => {
       success: false,
       error: "INVALID_OTP_FORMAT",
       message: "OTP must be exactly 5 digits",
-      received: otp,
-      expectedFormat: "XXXXX (5 digits)",
     });
   }
 
@@ -490,7 +523,7 @@ const verifyOtpHandler = async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "OTP_NOT_REQUESTED",
-      message: "You must call POST /api/auth/otp/send first before verifying",
+      message: "OTP has not been requested",
     });
   }
 
@@ -498,9 +531,7 @@ const verifyOtpHandler = async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "PHONE_MISMATCH",
-      message: "Phone number does not match the one used in OTP send",
-      sentTo: session.phone,
-      received: phone,
+      message: "Phone number does not match the OTP request",
     });
   }
 
@@ -535,9 +566,7 @@ app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBo
     return res.status(400).json({
       success: false,
       error: "VALIDATION_ERROR",
-      message: "Bad Request - Missing required fields",
-      requiredFields: ["password", "phone OR username"],
-      example: { phone: "0791234567", password: "pass123" },
+      message: "Phone number and password are required",
     });
   }
 
@@ -546,12 +575,7 @@ app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBo
     return res.status(403).json({
       success: false,
       error: "OTP_NOT_VERIFIED",
-      message: "You must verify OTP before logging in",
-      requiredSteps: [
-        "1. POST /api/auth/otp/send",
-        "2. POST /api/auth/otp/verify",
-        "3. POST /api/auth/login (current step)",
-      ],
+      message: "OTP verification required",
     });
   }
 
@@ -566,7 +590,7 @@ app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBo
     }
     user = await User.findOne({ phone, password });
   } else {
-    user = await User.findOne({ username: username.trim(), password });
+    user = await User.findOne({ username: exactIgnoreCase(username), password });
   }
 
   if (!user || user.phone !== session.phone) {
@@ -582,7 +606,6 @@ app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBo
       success: false,
       error: "ACCOUNT_DEACTIVATED",
       message: "This account has been deactivated",
-      hint: "Restart the server to reset all accounts",
     });
   }
 
@@ -651,16 +674,7 @@ app.put("/api/account/profile", verifyBearerToken, requireDbConnected, checkUser
     return res.status(400).json({
       success: false,
       error: "VALIDATION_ERROR",
-      message: "Bad Request - PUT requires ALL fields. Use PATCH for partial update",
-      requiredFields: ["name", "email", "phone"],
-      missingFields: validation.missing,
-      receivedFields: Object.keys(req.body),
-      validationErrors: validation.errors,
-      example: {
-        name: "Yazan Ghethan",
-        email: "yazan@email.com",
-        phone: "0791234567",
-      },
+      message: "Name, email, and phone are required",
     });
   }
 
@@ -671,15 +685,26 @@ app.put("/api/account/profile", verifyBearerToken, requireDbConnected, checkUser
     return res.status(400).json({
       success: false,
       error: "INVALID_EMAIL_FORMAT",
-      message: "Email format is invalid",
-      received: email,
-      expectedFormat: "user@domain.com",
+      message: "Invalid email format",
+    });
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailOwner = await User.findOne({
+    email: exactIgnoreCase(normalizedEmail),
+    _id: { $ne: req.user.userId },
+  });
+  if (emailOwner) {
+    return res.status(409).json({
+      success: false,
+      error: "EMAIL_ALREADY_IN_USE",
+      message: "This email is already in use by another account",
     });
   }
 
   const user = await User.findByIdAndUpdate(
     req.user.userId,
-    { name, email, phone },
+    { name, email: normalizedEmail, phone },
     { new: true }
   );
   if (!user) {
@@ -705,18 +730,12 @@ app.put("/api/account/profile", verifyBearerToken, requireDbConnected, checkUser
 app.patch("/api/account/profile", verifyBearerToken, requireDbConnected, checkUserShutdown, requireJsonBody, async (req, res) => {
   const { name, email, phone } = req.body;
   const allowedFields = ["name", "email", "phone"];
-  const receivedFields = Object.keys(req.body);
-  const unknownFields = receivedFields.filter((f) => !allowedFields.includes(f));
 
   if (!name && !email && !phone) {
     return res.status(400).json({
       success: false,
       error: "VALIDATION_ERROR",
-      message: "Bad Request - At least one valid field is required",
-      allowedFields,
-      receivedFields,
-      unknownFields: unknownFields.length > 0 ? unknownFields : undefined,
-      example: { email: "newemail@example.com" },
+      message: "At least one profile field is required",
     });
   }
 
@@ -725,16 +744,30 @@ app.patch("/api/account/profile", verifyBearerToken, requireDbConnected, checkUs
     return res.status(400).json({
       success: false,
       error: "INVALID_EMAIL_FORMAT",
-      message: "Email format is invalid",
-      received: email,
-      expectedFormat: "user@domain.com",
+      message: "Invalid email format",
     });
+  }
+
+  let normalizedEmail;
+  if (email) {
+    normalizedEmail = email.trim().toLowerCase();
+    const emailOwner = await User.findOne({
+      email: exactIgnoreCase(normalizedEmail),
+      _id: { $ne: req.user.userId },
+    });
+    if (emailOwner) {
+      return res.status(409).json({
+        success: false,
+        error: "EMAIL_ALREADY_IN_USE",
+        message: "This email is already in use by another account",
+      });
+    }
   }
 
   const updateDoc = {};
   const updated = {};
   if (name) { updateDoc.name = name; updated.name = name; }
-  if (email) { updateDoc.email = email; updated.email = email; }
+  if (email) { updateDoc.email = normalizedEmail; updated.email = normalizedEmail; }
   if (phone) { updateDoc.phone = phone; updated.phone = phone; }
 
   const user = await User.findByIdAndUpdate(req.user.userId, updateDoc, { new: true });
@@ -773,7 +806,6 @@ app.delete("/api/account/deactivate", verifyBearerToken, requireDbConnected, che
       success: false,
       error: "ALREADY_DEACTIVATED",
       message: "Account is already deactivated",
-      hint: "Restart the server to reset all accounts",
     });
   }
 
@@ -825,10 +857,7 @@ const sendMoneyHandler = async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "INVALID_TYPE",
-      message: "'amount' must be a finite number, not a string or other type",
-      received: { value: amount, type: typeof amount },
-      correct: { to: "ahmad", amount: 50 },
-      wrong: { to: "ahmad", amount: "50" },
+      message: "Amount must be a valid number",
     });
   }
 
@@ -871,7 +900,7 @@ const sendMoneyHandler = async (req, res) => {
     return res.status(502).json({
       success: false,
       error: "XML_BRIDGE_UNAVAILABLE",
-      message: "Internal XML service is unavailable",
+      message: "Service unavailable",
     });
   }
 
@@ -902,16 +931,7 @@ const sendMoneyHandler = async (req, res) => {
 
   const code = xmlHelper.extractTag(xmlResp, "code");
   const message = xmlHelper.unescapeXml(xmlHelper.extractTag(xmlResp, "message"));
-  const detailsJson = xmlHelper.extractTag(xmlResp, "detailsJson");
-  let details = {};
-  if (detailsJson) {
-    try {
-      details = JSON.parse(xmlHelper.unescapeXml(detailsJson));
-    } catch (_) {
-      details = {};
-    }
-  }
-  return res.status(httpStatus).json({ success: false, error: code, message, ...details });
+  return res.status(httpStatus).json({ success: false, error: code, message });
 };
 
 app.post("/api/account/transfer", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, requireJsonBody, sendMoneyHandler);
@@ -984,10 +1004,7 @@ app.post("/api/money/request", verifyBearerToken, requireDbConnected, requireAct
       return res.status(400).json({
         success: false,
         error: "INVALID_EXPIRY",
-        message: `'expiresInSeconds' must be an integer between ${MIN_REQUEST_EXPIRY_SECONDS} and ${MAX_REQUEST_EXPIRY_SECONDS}`,
-        received: expiresInSeconds,
-        minSeconds: MIN_REQUEST_EXPIRY_SECONDS,
-        maxSeconds: MAX_REQUEST_EXPIRY_SECONDS,
+        message: "Invalid expiry value",
       });
     }
     expirySeconds = expiresInSeconds;
@@ -1003,9 +1020,7 @@ app.post("/api/money/request", verifyBearerToken, requireDbConnected, requireAct
     return res.status(400).json({
       success: false,
       error: "MAX_PENDING_REQUESTS_EXCEEDED",
-      message: "You have reached the maximum number of pending money requests",
-      pendingCount,
-      maxPending: MAX_PENDING_REQUESTS,
+      message: "Maximum pending money requests reached",
     });
   }
 
@@ -1051,32 +1066,30 @@ app.post("/api/money/request", verifyBearerToken, requireDbConnected, requireAct
 app.get("/api/money/requests", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, async (req, res) => {
   const user = req.activeUser;
 
-  const invalidQuery = (param, received) =>
+  const invalidQuery = () =>
     res.status(400).json({
       success: false,
       error: "INVALID_QUERY_PARAM",
-      message: `Invalid value for query param '${param}'`,
-      param,
-      received,
+      message: "Invalid query parameter",
     });
 
 
   const direction = req.query.direction === undefined ? "all" : req.query.direction;
   if (!["incoming", "outgoing", "all"].includes(direction)) {
-    return invalidQuery("direction", req.query.direction);
+    return invalidQuery();
   }
 
 
   const status = req.query.status === undefined ? "all" : req.query.status;
   if (!["pending", "paid", "rejected", "cancelled", "expired", "all"].includes(status)) {
-    return invalidQuery("status", req.query.status);
+    return invalidQuery();
   }
 
 
   let page = 1;
   if (req.query.page !== undefined) {
     if (!/^\d+$/.test(req.query.page) || parseInt(req.query.page, 10) < 1) {
-      return invalidQuery("page", req.query.page);
+      return invalidQuery();
     }
     page = parseInt(req.query.page, 10);
   }
@@ -1085,11 +1098,11 @@ app.get("/api/money/requests", verifyBearerToken, requireDbConnected, requireAct
   let limit = 10;
   if (req.query.limit !== undefined) {
     if (!/^\d+$/.test(req.query.limit)) {
-      return invalidQuery("limit", req.query.limit);
+      return invalidQuery();
     }
     limit = parseInt(req.query.limit, 10);
     if (limit < 1 || limit > 50) {
-      return invalidQuery("limit", req.query.limit);
+      return invalidQuery();
     }
   }
 
@@ -1140,7 +1153,7 @@ app.get("/api/money/requests/:requestId", verifyBearerToken, requireDbConnected,
     return res.status(403).json({
       success: false,
       error: "FORBIDDEN",
-      message: "You are not allowed to view this money request",
+      message: "Forbidden",
     });
   }
 
@@ -1180,7 +1193,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     return res.status(403).json({
       success: false,
       error: "FORBIDDEN",
-      message: "Only the designated payer can pay this money request",
+      message: "Forbidden",
     });
   }
 
@@ -1232,7 +1245,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     return res.status(409).json({
       success: false,
       error: "INVALID_REQUEST_STATUS",
-      message: `Money request cannot be paid because its status is '${r.status}'`,
+      message: "Money request is not payable",
     });
   }
 
@@ -1258,20 +1271,13 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
       success: false,
       error: "INSUFFICIENT_BALANCE",
       message: "Insufficient balance",
-      currentBalance: round2(payer.balance),
-      requestedAmount: amt,
-      shortage: round2(amt - payer.balance),
-      currency: CURRENCY,
     });
   }
   if (round2(requester.balance + amt) > MAX_WALLET_BALANCE) {
     return res.status(400).json({
       success: false,
       error: "RECEIVER_WALLET_LIMIT_EXCEEDED",
-      message: "Requester wallet balance would exceed the maximum allowed limit",
-      receiverCurrentBalance: round2(requester.balance),
-      requestedAmount: amt,
-      maxWalletBalance: MAX_WALLET_BALANCE,
+      message: "Recipient wallet limit exceeded",
     });
   }
 
@@ -1304,10 +1310,6 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
       success: false,
       error: "INSUFFICIENT_BALANCE",
       message: "Insufficient balance",
-      currentBalance: round2(payer.balance),
-      requestedAmount: amt,
-      shortage: round2(amt - payer.balance),
-      currency: CURRENCY,
     });
   }
 
@@ -1327,10 +1329,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     return res.status(400).json({
       success: false,
       error: "RECEIVER_WALLET_LIMIT_EXCEEDED",
-      message: "Requester wallet balance would exceed the maximum allowed limit",
-      receiverCurrentBalance: round2(requester.balance),
-      requestedAmount: amt,
-      maxWalletBalance: MAX_WALLET_BALANCE,
+      message: "Recipient wallet limit exceeded",
     });
   }
 
@@ -1408,7 +1407,7 @@ app.post("/api/money/requests/:requestId/reject", verifyBearerToken, requireDbCo
     return res.status(403).json({
       success: false,
       error: "FORBIDDEN",
-      message: "Only the designated payer can reject this money request",
+      message: "Forbidden",
     });
   }
 
@@ -1427,7 +1426,7 @@ app.post("/api/money/requests/:requestId/reject", verifyBearerToken, requireDbCo
     return res.status(409).json({
       success: false,
       error: "INVALID_REQUEST_STATUS",
-      message: `Money request cannot be rejected because its status is '${r.status}'`,
+      message: "Money request cannot be rejected",
     });
   }
 
@@ -1463,7 +1462,7 @@ app.post("/api/money/requests/:requestId/cancel", verifyBearerToken, requireDbCo
     return res.status(403).json({
       success: false,
       error: "FORBIDDEN",
-      message: "Only the requester can cancel this money request",
+      message: "Forbidden",
     });
   }
 
@@ -1482,7 +1481,7 @@ app.post("/api/money/requests/:requestId/cancel", verifyBearerToken, requireDbCo
     return res.status(409).json({
       success: false,
       error: "INVALID_REQUEST_STATUS",
-      message: `Money request cannot be cancelled because its status is '${r.status}'`,
+      message: "Money request cannot be cancelled",
     });
   }
 
@@ -1526,45 +1525,41 @@ const ISO_FULL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, async (req, res) => {
   const user = req.activeUser;
 
-  const invalidQuery = (param, received) =>
+  const invalidQuery = () =>
     res.status(400).json({
       success: false,
       error: "INVALID_QUERY_PARAM",
-      message: `Invalid value for query param '${param}'`,
-      param,
-      received,
+      message: "Invalid query parameter",
     });
 
-  const invalidDate = (param, received) =>
+  const invalidDate = () =>
     res.status(400).json({
       success: false,
       error: "INVALID_DATE_FORMAT",
-      message: `'${param}' must be ISO 8601 (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss.sssZ)`,
-      param,
-      received,
+      message: "Invalid date format",
     });
 
 
   const type = req.query.type === undefined ? "all" : req.query.type;
   if (!["send", "request_payment", "all"].includes(type)) {
-    return invalidQuery("type", req.query.type);
+    return invalidQuery();
   }
 
 
   const direction = req.query.direction === undefined ? "all" : req.query.direction;
   if (!["incoming", "outgoing", "all"].includes(direction)) {
-    return invalidQuery("direction", req.query.direction);
+    return invalidQuery();
   }
 
 
   let reference;
   if (req.query.reference !== undefined) {
     if (typeof req.query.reference !== "string") {
-      return invalidQuery("reference", req.query.reference);
+      return invalidQuery();
     }
     reference = req.query.reference.trim();
     if (reference.length > 64) {
-      return invalidQuery("reference", req.query.reference);
+      return invalidQuery();
     }
   }
 
@@ -1573,24 +1568,22 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
   let toDateObj;
   if (req.query.fromDate !== undefined) {
     const v = req.query.fromDate;
-    if (!ISO_DATE_ONLY.test(v) && !ISO_FULL.test(v)) return invalidDate("fromDate", v);
+    if (!ISO_DATE_ONLY.test(v) && !ISO_FULL.test(v)) return invalidDate();
     fromDateObj = new Date(ISO_DATE_ONLY.test(v) ? v + "T00:00:00.000Z" : v);
-    if (isNaN(fromDateObj.getTime())) return invalidDate("fromDate", v);
+    if (isNaN(fromDateObj.getTime())) return invalidDate();
   }
   if (req.query.toDate !== undefined) {
     const v = req.query.toDate;
-    if (!ISO_DATE_ONLY.test(v) && !ISO_FULL.test(v)) return invalidDate("toDate", v);
+    if (!ISO_DATE_ONLY.test(v) && !ISO_FULL.test(v)) return invalidDate();
 
     toDateObj = new Date(ISO_DATE_ONLY.test(v) ? v + "T23:59:59.999Z" : v);
-    if (isNaN(toDateObj.getTime())) return invalidDate("toDate", v);
+    if (isNaN(toDateObj.getTime())) return invalidDate();
   }
   if (fromDateObj && toDateObj && fromDateObj > toDateObj) {
     return res.status(400).json({
       success: false,
       error: "INVALID_DATE_RANGE",
-      message: "'fromDate' cannot be after 'toDate'",
-      fromDate: req.query.fromDate,
-      toDate: req.query.toDate,
+      message: "Invalid date range",
     });
   }
 
@@ -1598,7 +1591,7 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
   let page = 1;
   if (req.query.page !== undefined) {
     if (!/^\d+$/.test(req.query.page) || parseInt(req.query.page, 10) < 1) {
-      return invalidQuery("page", req.query.page);
+      return invalidQuery();
     }
     page = parseInt(req.query.page, 10);
   }
@@ -1606,9 +1599,9 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
 
   let limit = 10;
   if (req.query.limit !== undefined) {
-    if (!/^\d+$/.test(req.query.limit)) return invalidQuery("limit", req.query.limit);
+    if (!/^\d+$/.test(req.query.limit)) return invalidQuery();
     limit = parseInt(req.query.limit, 10);
-    if (limit < 1 || limit > 50) return invalidQuery("limit", req.query.limit);
+    if (limit < 1 || limit > 50) return invalidQuery();
   }
 
 
@@ -1618,7 +1611,7 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
   else filter = { $or: [{ fromUserId: user._id }, { toUserId: user._id }] };
 
   if (type !== "all") filter.type = type;
-  if (reference !== undefined) filter.reference = reference;
+  if (reference !== undefined) filter.reference = exactIgnoreCase(reference);
 
   if (fromDateObj || toDateObj) {
     filter.createdAt = {};
@@ -1663,13 +1656,8 @@ app.post("/api/server/shutdown", verifyBearerToken, requireDbConnected, requireA
   res.status(200).json({
     success: true,
     message: "Your server session has been shut down",
-    scope: "user-only",
     username: req.activeUser.username,
     serverStatus: "shutdown",
-    databaseStatus: "simulated disconnect for this user only (real DB stays connected)",
-    dbConnectedBit: 0,
-    dbDisconnectedBit: 1,
-    recovery: "POST /api/server/restart",
   });
 });
 
@@ -1686,11 +1674,8 @@ app.post("/api/server/restart", verifyBearerToken, requireDbConnected, requireAc
   res.status(200).json({
     success: true,
     message: "Your server session has been restarted",
-    scope: "user-only",
     username: req.activeUser.username,
     serverStatus: "running",
-    dbConnectedBit: 1,
-    dbDisconnectedBit: 0,
   });
 });
 
@@ -1700,14 +1685,12 @@ app.get("/api/server/health", (req, res) => {
 
 
   let mySessionShutdown = false;
-  let myDbDisconnectedBit = 0;
   const authHeader = req.headers["authorization"];
   if (authHeader && authHeader.startsWith("Bearer ")) {
     try {
       const decoded = jwt.verify(authHeader.split(" ")[1], JWT_SECRET);
       if (serverState.getUserShutDownById(decoded.userId)) {
         mySessionShutdown = true;
-        myDbDisconnectedBit = 1;
       }
     } catch (_) {
 
@@ -1718,18 +1701,48 @@ app.get("/api/server/health", (req, res) => {
     success: !adminDown,
     data: {
       server: "gateway",
-      port: PORT,
       serverStatus: adminDown ? "shutdown (admin)" : "running",
       databaseStatus: connected ? "connected" : "disconnected",
-      mongoReadyState: mongoose.connection.readyState,
-      dbConnectedBit: connected ? 1 : 0,
-      dbDisconnectedBit: connected ? 0 : 1,
       activeUserShutdowns: serverState.getUserShutDownCount(),
       mySessionShutdown,
-      myDbDisconnectedBit,
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
     },
+  });
+});
+
+app.post("/admin/login", (req, res) => {
+  const ip = getClientIp(req);
+  if (isAdminLoginRateLimited(ip)) {
+    return res.status(429).json({
+      success: false,
+      error: "TOO_MANY_ATTEMPTS",
+      message: "Too many failed login attempts. Try again later.",
+    });
+  }
+  const username = req.body && req.body.username;
+  const password = req.body && req.body.password;
+  if (typeof username !== "string" || typeof password !== "string") {
+    recordFailedAdminLogin(ip);
+    return res.status(400).json({
+      success: false,
+      error: "VALIDATION_ERROR",
+      message: "Username and password are required",
+    });
+  }
+  if (username !== process.env.ADMIN_USERNAME || password !== process.env.ADMIN_PASSWORD) {
+    recordFailedAdminLogin(ip);
+    return res.status(401).json({
+      success: false,
+      error: "INVALID_ADMIN_CREDENTIALS",
+      message: "Invalid admin credentials",
+    });
+  }
+  clearAdminLoginAttempts(ip);
+  const adminToken = jwt.sign({ role: "admin", username }, JWT_SECRET, { expiresIn: "30m" });
+  return res.status(200).json({
+    success: true,
+    data: { adminToken, expiresIn: "30m" },
   });
 });
 
@@ -1749,14 +1762,8 @@ app.post("/admin/shutdown", verifyAdmin, async (req, res) => {
   }
   res.status(200).json({
     success: true,
-    message: "All servers shut down by admin. MongoDB disconnected across processes.",
-    scope: "global",
+    message: "All servers shut down by admin",
     serverStatus: "shutdown (admin)",
-    affectedPorts: [3000, 4000, 5000],
-    dbConnectedBit: 0,
-    dbDisconnectedBit: 1,
-    recovery: "POST /admin/restart",
-    ...serverState.getAdminShutDownInfo(),
   });
 });
 
@@ -1776,30 +1783,21 @@ app.post("/admin/restart", verifyAdmin, async (req, res) => {
     return res.status(503).json({
       success: false,
       error: "DATABASE_RECONNECT_FAILED",
-      message: e.message,
-      dbConnectedBit: 0,
-      dbDisconnectedBit: 1,
+      message: "Service unavailable",
     });
   }
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).json({
       success: false,
       error: "DATABASE_RECONNECT_FAILED",
-      message: "MongoDB did not reach a connected state after reconnect",
-      dbConnectedBit: 0,
-      dbDisconnectedBit: 1,
+      message: "Service unavailable",
     });
   }
   serverState.clearAdminShutDown();
   res.status(200).json({
     success: true,
-    message: "All servers restored by admin.",
-    scope: "global",
+    message: "All servers restored by admin",
     serverStatus: "running",
-    affectedPorts: [3000, 4000, 5000],
-    mongoReadyState: mongoose.connection.readyState,
-    dbConnectedBit: 1,
-    dbDisconnectedBit: 0,
   });
 });
 
@@ -1808,15 +1806,127 @@ app.get("/admin/users", verifyAdmin, async (req, res) => {
     return res.status(503).json({
       success: false,
       error: "DATABASE_DISCONNECTED",
-      message: "Database is disconnected",
-      dbConnectedBit: 0,
-      dbDisconnectedBit: 1,
+      message: "Service unavailable",
     });
   }
   const users = await User.find().select("_id username name phone email balance currency status");
   res.status(200).json({
     success: true,
     data: { totalUsers: users.length, users },
+  });
+});
+
+app.patch("/admin/users/:id/status", verifyAdmin, requireDbConnected, requireJsonBody, async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(404).json({ success: false, error: "NOT_FOUND", message: "User not found" });
+  }
+  const { status } = req.body;
+  if (status !== "active" && status !== "deactivated") {
+    return res.status(400).json({ success: false, error: "VALIDATION_ERROR", message: "Status must be 'active' or 'deactivated'" });
+  }
+  const user = await User.findByIdAndUpdate(id, { status }, { new: true });
+  if (!user) {
+    return res.status(404).json({ success: false, error: "NOT_FOUND", message: "User not found" });
+  }
+  res.status(200).json({
+    success: true,
+    data: { id: user.id, username: user.username, status: user.status },
+  });
+});
+
+app.patch("/admin/users/:id/balance", verifyAdmin, requireDbConnected, requireJsonBody, async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(404).json({ success: false, error: "NOT_FOUND", message: "User not found" });
+  }
+  const { balance } = req.body;
+  if (typeof balance !== "number" || !Number.isFinite(balance)) {
+    return res.status(400).json({ success: false, error: "VALIDATION_ERROR", message: "Balance must be a valid number" });
+  }
+  const rounded = round2(balance);
+  if (rounded < 0 || rounded > MAX_WALLET_BALANCE) {
+    return res.status(400).json({ success: false, error: "VALIDATION_ERROR", message: "Balance is out of the allowed range" });
+  }
+  const user = await User.findByIdAndUpdate(id, { balance: rounded }, { new: true });
+  if (!user) {
+    return res.status(404).json({ success: false, error: "NOT_FOUND", message: "User not found" });
+  }
+  res.status(200).json({
+    success: true,
+    data: { id: user.id, username: user.username, balance: user.balance, currency: user.currency || CURRENCY },
+  });
+});
+
+app.get("/admin/transactions", verifyAdmin, requireDbConnected, async (req, res) => {
+  const invalidQuery = () =>
+    res.status(400).json({ success: false, error: "INVALID_QUERY_PARAM", message: "Invalid query parameter" });
+
+  const type = req.query.type === undefined ? "all" : req.query.type;
+  if (!["all", "send", "request_payment"].includes(type)) {
+    return invalidQuery();
+  }
+
+  let page = 1;
+  if (req.query.page !== undefined) {
+    if (!/^\d+$/.test(req.query.page) || parseInt(req.query.page, 10) < 1) {
+      return invalidQuery();
+    }
+    page = parseInt(req.query.page, 10);
+  }
+
+  let limit = 20;
+  if (req.query.limit !== undefined) {
+    if (!/^\d+$/.test(req.query.limit)) {
+      return invalidQuery();
+    }
+    limit = parseInt(req.query.limit, 10);
+    if (limit < 1 || limit > 50) {
+      return invalidQuery();
+    }
+  }
+
+  const filter = {};
+  if (type !== "all") filter.type = type;
+  if (req.query.search !== undefined) {
+    if (typeof req.query.search !== "string") {
+      return invalidQuery();
+    }
+    const term = req.query.search.trim();
+    if (term !== "") {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const rx = new RegExp(escaped, "i");
+      filter.$or = [{ fromUsername: rx }, { toUsername: rx }, { reference: rx }];
+    }
+  }
+
+  const total = await Transaction.countDocuments(filter);
+  const docs = await Transaction.find(filter)
+    .sort({ createdAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit);
+
+  res.status(200).json({
+    success: true,
+    data: {
+      transactions: docs.map((t) => ({
+        transactionId: t.transactionId,
+        type: t.type,
+        from: t.fromUsername,
+        to: t.toUsername,
+        amount: t.amount,
+        currency: t.currency,
+        reference: t.reference !== undefined ? t.reference : null,
+        note: t.note !== undefined ? t.note : null,
+        createdAt: t.createdAt,
+      })),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    },
   });
 });
 
@@ -1852,18 +1962,13 @@ async function evCall(path, xml) {
 }
 
 function evBridgeUnavailable(res) {
-  return res.status(502).json({ success: false, error: "XML_BRIDGE_UNAVAILABLE", message: "Internal XML service is unavailable" });
+  return res.status(502).json({ success: false, error: "XML_BRIDGE_UNAVAILABLE", message: "Service unavailable" });
 }
 
 function evError(res, r) {
   const code = xmlHelper.extractTag(r.text, "code");
   const message = xmlHelper.unescapeXml(xmlHelper.extractTag(r.text, "message"));
-  const detailsJson = xmlHelper.extractTag(r.text, "detailsJson");
-  let details = {};
-  if (detailsJson) {
-    try { details = JSON.parse(xmlHelper.unescapeXml(detailsJson)); } catch (_) { details = {}; }
-  }
-  return res.status(r.status).json({ success: false, error: code, message, ...details });
+  return res.status(r.status).json({ success: false, error: code, message });
 }
 
 function parseVoucher(block) {
@@ -1949,10 +2054,10 @@ app.get("/api/evouchers/my-vouchers/:purchaseId", evUserChain, async (req, res) 
 app.post("/api/evouchers/purchase", requireDbConnected, verifyBearerToken, requireActiveUser, checkUserShutdown, requireJsonBody, async (req, res) => {
   const { voucherId, promoCode } = req.body;
   if (typeof voucherId !== "string" || voucherId.trim() === "") {
-    return res.status(400).json({ success: false, error: "VALIDATION_ERROR", message: "'voucherId' is required" });
+    return res.status(400).json({ success: false, error: "VALIDATION_ERROR", message: "Voucher ID is required" });
   }
   if (promoCode !== undefined && promoCode !== null && typeof promoCode !== "string") {
-    return res.status(400).json({ success: false, error: "INVALID_PROMO_CODE", message: "Invalid promo code. Use SUPPORT1 to SUPPORT50" });
+    return res.status(400).json({ success: false, error: "INVALID_PROMO_CODE", message: "Invalid promo code" });
   }
   const E = xmlHelper.escapeXml;
   const idemKey = req.headers["idempotency-key"];
@@ -2008,13 +2113,7 @@ app.get("/api/reports/monthly", verifyBearerToken, checkUserShutdown, async (req
   res.status(500).json({
     success: false,
     error: "INTERNAL_SERVER_ERROR",
-    message: "Failed to generate report: Database connection timeout",
-    details: {
-      service: "ReportingEngine",
-      code: "DB_TIMEOUT",
-      retryAfter: "30 seconds",
-      timestamp: new Date().toISOString(),
-    },
+    message: "Internal server error",
   });
 });
 
@@ -2023,18 +2122,35 @@ app.use((err, req, res, next) => {
     return res.status(400).json({
       success: false,
       error: "INVALID_JSON",
-      message: "Request body contains invalid JSON",
-      hint: "Check your JSON syntax - common issues: missing quotes, trailing commas, single quotes instead of double",
-      receivedContentType: req.headers["content-type"],
+      message: "Invalid JSON payload",
     });
   }
   next(err);
 });
 
 app.use((req, res) => {
-  res.status(404).json({
+  const stack = app._router && app._router.stack ? app._router.stack : [];
+  let pathMatched = false;
+  const allowedMethods = new Set();
+  for (const layer of stack) {
+    if (!layer.route || !layer.regexp) continue;
+    if (layer.regexp.test(req.path)) {
+      pathMatched = true;
+      for (const method of Object.keys(layer.route.methods)) {
+        if (layer.route.methods[method]) allowedMethods.add(method.toUpperCase());
+      }
+    }
+  }
+  if (pathMatched && !allowedMethods.has(req.method)) {
+    return res.status(405).json({
+      success: false,
+      error: "METHOD_NOT_ALLOWED",
+      message: "Method not allowed for this endpoint",
+    });
+  }
+  return res.status(404).json({
     success: false,
-    error: "ROUTE_NOT_FOUND",
+    error: "NOT_FOUND",
     message: "Endpoint not found",
   });
 });

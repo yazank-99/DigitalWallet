@@ -13,6 +13,7 @@ const {
   MAX_REQUEST_EXPIRY_SECONDS,
 } = require("../config/financialRules");
 const {
+  exactIgnoreCase,
   validateAmount,
   validateTargetValue,
   lookupTarget,
@@ -39,7 +40,7 @@ const err = (statusCode, error, message, extra) => ({
 
 
 async function lookupUser(username) {
-  const user = await User.findOne({ username });
+  const user = await User.findOne({ username: exactIgnoreCase(username) });
   if (!user) return err(404, "USER_NOT_FOUND", `User '${username}' not found`);
   return {
     statusCode: 200,
@@ -324,7 +325,7 @@ async function respondMoneyRequest({ actor, requestId, action, amount }) {
 
 
 async function getHistory({ username, pageRaw, limitRaw }) {
-  const user = await User.findOne({ username });
+  const user = await User.findOne({ username: exactIgnoreCase(username) });
   if (!user) return err(404, "USER_NOT_FOUND", `User '${username}' not found`);
 
   let page = 1;
