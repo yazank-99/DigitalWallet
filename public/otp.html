@@ -111,9 +111,9 @@
 
       var lr = await WalletAPI.apiRequest("/api/auth/login", { method: "POST", authMode: "public", body: { phone: phone, password: pending.password } });
       WalletAPI.busy(btn, false);
-      if (!lr.ok) {
-        setErr(WalletAPI.message(lr, "Sign-in failed") + " — please start again.");
-        walletToast(WalletAPI.message(lr, "Sign-in failed"), "error");
+      if (!lr.ok || !lr.body.success) {
+        setErr("Invalid phone number or password");
+        walletToast("Invalid phone number or password", "error");
         return;
       }
 

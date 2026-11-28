@@ -85,11 +85,13 @@
       var btn = document.getElementById("submit-btn");
       WalletAPI.busy(btn, true, '<span id="submit-label">Preparing safe session...</span>');
 
+      WalletAPI.clearPublicToken();
       var res = await WalletAPI.apiRequest("/api/auth/otp/send", { method: "POST", authMode: "public", body: { phone: p, password: pw } });
       WalletAPI.busy(btn, false);
 
       if (!res.ok || !res.body.success) {
-        var msg = WalletAPI.message(res, "Invalid phone number or password");
+        var offline = res.networkError || res.status === 0 || res.status === 502 || res.status === 503;
+        var msg = offline ? "Service temporarily unavailable" : "Invalid phone number or password";
         showFormError(msg);
         walletToast(msg, "error");
         return;
