@@ -208,7 +208,7 @@ function verifyPublicToken(req, res, next) {
 }
 
 
-function verifyBearerToken(req, res, next) {
+async function verifyBearerToken(req, res, next) {
   const authHeader = req.headers["authorization"];
 
   if (!authHeader) {
@@ -242,24 +242,26 @@ function verifyBearerToken(req, res, next) {
     });
   }
 
+  let decoded;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
-    next();
+    decoded = jwt.verify(token, JWT_SECRET);
   } catch (err) {
-    if (err.name === "TokenExpiredError") {
-      return res.status(401).json({
-        success: false,
-        error: "BEARER_TOKEN_EXPIRED",
-        message: "Bearer token has expired (valid for 1 hour). Login again to get a new one",
-      });
-    }
-    return res.status(401).json({
-      success: false,
-      error: "INVALID_BEARER_TOKEN",
-      message: "Bearer token is malformed or invalid",
-    });
+    return res.status(401).json({ success: false, error: "TOKEN_EXPIRED", message: "Token expired" });
   }
+
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const user = await User.findById(decoded.userId);
+      if (!user || !decoded.sessionId || user.activeSessionId !== decoded.sessionId) {
+        return res.status(401).json({ success: false, error: "TOKEN_EXPIRED", message: "Token expired" });
+      }
+    } catch (err) {
+      return res.status(401).json({ success: false, error: "TOKEN_EXPIRED", message: "Token expired" });
+    }
+  }
+
+  req.user = decoded;
+  next();
 }
 
 function requireJsonBody(req, res, next) {
@@ -584,8 +586,11 @@ app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBo
     });
   }
 
+  const sessionId = crypto.randomUUID();
+  await User.updateOne({ _id: user._id }, { $set: { activeSessionId: sessionId } });
+
   const bearerToken = jwt.sign(
-    { userId: user._id.toString(), username: user.username, phone: user.phone },
+    { userId: user._id.toString(), username: user.username, phone: user.phone, sessionId },
     JWT_SECRET,
     { expiresIn: "1h" }
   );
@@ -605,6 +610,10 @@ app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBo
       },
     },
   });
+});
+
+app.get("/api/auth/session", verifyBearerToken, requireDbConnected, (req, res) => {
+  res.status(200).json({ success: true, data: { active: true } });
 });
 
 app.get("/api/account/profile", verifyBearerToken, requireDbConnected, checkUserShutdown, async (req, res) => {

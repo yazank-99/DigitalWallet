@@ -35,6 +35,15 @@
     ["walletToken", "walletPendingAuth", "walletUser", "walletPublicToken"].forEach(ssDel);
   }
 
+  let isHandlingExpiry = false;
+  function handleAuthExpiry() {
+    if (isHandlingExpiry) return;
+    isHandlingExpiry = true;
+    clearSession();
+    ssSet("wallet_auth_notice", "Token expired");
+    location.replace("/index.html");
+  }
+
   async function apiRequest(path, opts) {
     opts = opts || {};
     const headers = Object.assign({}, opts.headers || {});
@@ -62,9 +71,7 @@
 
 
     if (res.status === 401 && opts.authMode === "bearer") {
-      clearSession();
-      if (typeof window.walletToast === "function") walletToast("Session expired. Please sign in again.", "error");
-      setTimeout(function () { location.replace("/index.html"); }, 500);
+      handleAuthExpiry();
     }
     return { ok: res.ok, status: res.status, body: data };
   }
@@ -100,6 +107,7 @@
     getUser, setUser,
     getPublicToken, setPublicToken, clearPublicToken,
     clearSession,
+    handleAuthExpiry,
     message,
     busy,
   };

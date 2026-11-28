@@ -108,6 +108,14 @@
     }
 
 
+    try {
+      var authNotice = sessionStorage.getItem("wallet_auth_notice");
+      if (authNotice) {
+        sessionStorage.removeItem("wallet_auth_notice");
+        showFormError(authNotice);
+      }
+    } catch (e) {}
+
     document.addEventListener("keydown", function (e) { if (e.key === "Enter") onSubmitLogin(); });
   </script>
 </body>

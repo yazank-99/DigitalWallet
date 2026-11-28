@@ -15,6 +15,7 @@ const userSchema = new mongoose.Schema({
   },
   currency: { type: String, default: "JOD" },
   status: { type: String, default: "active" },
+  activeSessionId: { type: String, default: null },
 });
 
 module.exports = mongoose.model("User", userSchema);
