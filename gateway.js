@@ -2007,59 +2007,7 @@ app.use((req, res) => {
   res.status(404).json({
     success: false,
     error: "ROUTE_NOT_FOUND",
-    message: `${req.method} ${req.path} does not exist`,
-    availableEndpoints: {
-      auth: [
-        "POST /api/auth/public-token",
-        "POST /api/auth/request-otp",
-        "POST /api/auth/otp/send",
-        "POST /api/auth/resend-otp",
-        "POST /api/auth/otp/resend",
-        "POST /api/auth/verify-otp",
-        "POST /api/auth/otp/verify",
-        "POST /api/auth/login",
-      ],
-      account: [
-        "GET    /api/account/profile",
-        "PUT    /api/account/profile",
-        "PATCH  /api/account/profile",
-        "DELETE /api/account/deactivate",
-        "GET    /api/account/balance",
-        "POST   /api/account/transfer",
-      ],
-      money: [
-        "POST   /api/money/send",
-        "POST   /api/money/request",
-        "GET    /api/money/requests",
-        "GET    /api/money/requests/:requestId",
-        "POST   /api/money/requests/:requestId/pay",
-        "POST   /api/money/requests/:requestId/reject",
-        "POST   /api/money/requests/:requestId/cancel",
-        "GET    /api/money/transactions",
-      ],
-      server: [
-        "POST   /api/server/shutdown",
-        "POST   /api/server/restart",
-        "GET    /api/server/health",
-      ],
-      evouchers: [
-        "GET    /api/evouchers",
-        "GET    /api/evouchers/:id",
-        "GET    /api/evouchers/my-vouchers",
-        "GET    /api/evouchers/my-vouchers/:purchaseId",
-        "POST   /api/evouchers/purchase",
-      ],
-      admin: [
-        "POST   /admin/shutdown",
-        "POST   /admin/restart",
-        "GET    /admin/users",
-        "GET    /admin/evouchers",
-        "POST   /admin/evouchers",
-        "PATCH  /admin/evouchers/:id/stock",
-        "PATCH  /admin/evouchers/:id",
-      ],
-      reports: ["GET /api/reports/monthly"],
-    },
+    message: "Endpoint not found",
   });
 });
 
