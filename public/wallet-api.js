@@ -1,7 +1,4 @@
-/* ============================================================
-   Digital Wallet — shared live API client (Port 3000 gateway)
-   Same-origin by default; override with window.WALLET_API_BASE if hosted.
-   ============================================================ */
+
 (function () {
   const API_BASE = window.WALLET_API_BASE || "";
   const SS = window.sessionStorage;
@@ -20,8 +17,6 @@
   function getUser() { try { return JSON.parse(ssGet("walletUser") || "null"); } catch (e) { return null; } }
   function setUser(o) { ssSet("walletUser", JSON.stringify(o)); }
 
-  // The auth flow (request-otp → verify-otp → login) shares ONE public-token
-  // session on the server, so we cache and reuse the same public token.
   function getPublicToken() { return ssGet("walletPublicToken"); }
   function setPublicToken(t) { ssSet("walletPublicToken", t); }
   function clearPublicToken() { ssDel("walletPublicToken"); }
@@ -65,7 +60,7 @@
     let data = {};
     try { data = await res.json(); } catch (e) { data = {}; }
 
-    // Auto-handle expired/invalid bearer session on the dashboard
+
     if (res.status === 401 && opts.authMode === "bearer") {
       clearSession();
       if (typeof window.walletToast === "function") walletToast("Session expired. Please sign in again.", "error");
@@ -74,7 +69,7 @@
     return { ok: res.ok, status: res.status, body: data };
   }
 
-  // Clean, user-friendly message (never leaks status codes / JSON / paths)
+
   function message(result, fallback) {
     if (result && result.body && result.body.message) return result.body.message;
     if (result && (result.networkError || result.status === 0 || result.status === 502 || result.status === 503)) {
@@ -83,7 +78,7 @@
     return fallback || "Something went wrong. Please try again";
   }
 
-  // Disable a button while a request is in flight (prevents double-submits)
+
   function busy(btn, isBusy, busyLabel) {
     if (!btn) return;
     if (isBusy) {

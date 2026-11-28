@@ -1,11 +1,3 @@
-// ============================================
-//  REQUEST SERVICE - clean, reusable money-request + history logic for the
-//  Port 4000 XML endpoints. Mirrors the Port 3000 business rules (Phase 2/3)
-//  WITHOUT touching gateway.js, so Port 3000 response shapes are unchanged.
-//
-//  Each function returns { statusCode, body } where body is either
-//  { success:true, data:{...} } or { success:false, error, message, ...details }.
-// ============================================
 
 const crypto = require("crypto");
 const User = require("../models/User");
@@ -45,7 +37,7 @@ const err = (statusCode, error, message, extra) => ({
   body: { success: false, error, message, ...(extra || {}) },
 });
 
-// ---- Lookup a user profile + live balance ----
+
 async function lookupUser(username) {
   const user = await User.findOne({ username });
   if (!user) return err(404, "USER_NOT_FOUND", `User '${username}' not found`);
@@ -65,7 +57,7 @@ async function lookupUser(username) {
   };
 }
 
-// ---- Create a money request (requester asks payer for money) ----
+
 async function createMoneyRequest({ requester, from, amount, note, reference, expiresInSeconds }) {
   const amountErr = validateAmount(amount);
   if (amountErr) return { statusCode: amountErr.status, body: amountErr.body };
@@ -152,7 +144,7 @@ async function createMoneyRequest({ requester, from, amount, note, reference, ex
   };
 }
 
-// ---- Lookup a request by id (lazy-expires an overdue pending one) ----
+
 async function lookupRequest(requestId) {
   const r = await MoneyRequest.findOne({ requestId });
   if (!r) return err(404, "REQUEST_NOT_FOUND", "Money request not found");
@@ -179,7 +171,7 @@ async function lookupRequest(requestId) {
   };
 }
 
-// ---- Respond to a request: accept (settle) or reject ----
+
 async function respondMoneyRequest({ actor, requestId, action, amount }) {
   if (action !== "accept" && action !== "reject") {
     return err(400, "INVALID_ACTION", "<action> must be 'accept' or 'reject'");
@@ -212,7 +204,7 @@ async function respondMoneyRequest({ actor, requestId, action, amount }) {
     };
   }
 
-  // accept — determine the settle amount
+
   let settleAmount;
   if (amount === undefined || amount === null) {
     settleAmount = request.amount;
@@ -247,7 +239,7 @@ async function respondMoneyRequest({ actor, requestId, action, amount }) {
   const dailyErr = await checkDailyLimits(actor, amt);
   if (dailyErr) return { statusCode: dailyErr.status, body: dailyErr.body };
 
-  // race-safe claim
+
   const claimed = await MoneyRequest.findOneAndUpdate(
     { requestId, status: "pending", expiresAt: { $gt: new Date() } },
     { $set: { status: "processing", updatedAt: new Date() } },
@@ -330,7 +322,7 @@ async function respondMoneyRequest({ actor, requestId, action, amount }) {
   };
 }
 
-// ---- Paginated transaction history for a user (newest first) ----
+
 async function getHistory({ username, pageRaw, limitRaw }) {
   const user = await User.findOne({ username });
   if (!user) return err(404, "USER_NOT_FOUND", `User '${username}' not found`);

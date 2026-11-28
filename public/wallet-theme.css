@@ -1,7 +1,4 @@
-/* ============================================================
-   Digital Wallet — shared Option A theme (Light default + Dark)
-   Loaded by index.html, otp.html, dashboard.html
-   ============================================================ */
+
 
 :root,
 :root[data-theme="light"] {
@@ -54,7 +51,7 @@ body {
 
 a { color: inherit; }
 
-/* ---- layout helpers ---- */
+
 .center-screen {
   min-height: 100vh;
   display: flex;
@@ -67,7 +64,7 @@ a { color: inherit; }
 .gap-2 { gap: 8px; } .gap-3 { gap: 12px; } .gap-4 { gap: 16px; }
 .grow { flex: 1; min-width: 0; }
 
-/* ---- theme toggle (fixed top-right on auth pages) ---- */
+
 .theme-toggle {
   display: inline-flex; align-items: center; justify-content: center;
   height: 42px; width: 42px; border-radius: 12px;
@@ -79,7 +76,7 @@ a { color: inherit; }
 .theme-toggle svg { height: 20px; width: 20px; }
 .toggle-fixed { position: fixed; top: 20px; right: 20px; z-index: 40; }
 
-/* ---- card ---- */
+
 .card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -89,7 +86,7 @@ a { color: inherit; }
 }
 .auth-card { width: 100%; max-width: 440px; padding: 34px; }
 
-/* ---- brand logo ---- */
+
 .logo {
   height: 60px; width: 60px; border-radius: 18px;
   background: linear-gradient(135deg, var(--indigo), var(--emerald));
@@ -103,7 +100,7 @@ a { color: inherit; }
 h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
 
-/* ---- form ---- */
+
 .label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .input {
   width: 100%; padding: 12px 14px; border-radius: 12px;
@@ -122,7 +119,7 @@ h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .eye-btn svg { height: 20px; width: 20px; }
 .error { color: var(--rose); font-size: 12px; margin-top: 5px; min-height: 14px; display: block; }
 
-/* ---- buttons ---- */
+
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 12px 18px; border-radius: 12px; border: none; cursor: pointer;
@@ -143,7 +140,7 @@ h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .link:hover { text-decoration: underline; }
 .link-muted { color: var(--muted); }
 
-/* ---- toast ---- */
+
 #toast-container {
   position: fixed; top: 20px; right: 20px; z-index: 60;
   display: flex; flex-direction: column; gap: 10px; width: 320px; max-width: 90vw;
@@ -160,13 +157,13 @@ h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .toast.info { background: var(--indigo); }
 @keyframes toastIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
 
-/* ---- spinner ---- */
+
 .spin { animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .fade-in { animation: fadeIn 0.35s ease both; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-/* ---- OTP input ---- */
+
 .otp-input {
   width: 100%; text-align: center; font-size: 28px; font-weight: 800;
   letter-spacing: 0.5em; text-indent: 0.5em;
@@ -176,9 +173,7 @@ h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 }
 .otp-input:focus { border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
 
-/* ============================================================
-   Dashboard
-   ============================================================ */
+
 .dash-wrap { max-width: 1180px; margin: 0 auto; padding: 24px; }
 
 .dash-header {
@@ -197,7 +192,7 @@ h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
   font-size: 13px; font-weight: 700;
 }
 
-/* balance hero */
+
 .hero {
   border-radius: 20px; padding: 26px;
   background: linear-gradient(135deg, var(--emerald), var(--emerald-dark));
@@ -217,7 +212,7 @@ h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .hero-btn:hover { background: rgba(255, 255, 255, 0.28); }
 .hero-btn svg { height: 16px; width: 16px; }
 
-/* dashboard grid: nav + content */
+
 .dash-grid { display: grid; grid-template-columns: 240px 1fr; gap: 24px; align-items: start; }
 .dash-nav { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 10px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; }
 .nav-item {
@@ -230,13 +225,13 @@ h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .nav-item.active { background: var(--indigo); color: #fff; box-shadow: 0 6px 16px rgba(79, 70, 229, 0.25); }
 .nav-item svg { height: 20px; width: 20px; }
 
-/* STRICT: inactive views never stack */
+
 .dash-view { display: none !important; }
 .dash-view.active { display: block !important; animation: fadeIn 0.3s ease both; }
 
 .section-title { font-size: 20px; font-weight: 800; margin-bottom: 16px; }
 
-/* transaction rows */
+
 .tx {
   display: flex; align-items: center; gap: 14px;
   background: var(--card); border: 1px solid var(--border); border-radius: 16px;
@@ -260,7 +255,7 @@ h1.title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 
 .mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 
-/* responsive */
+
 @media (max-width: 860px) {
   .dash-grid { grid-template-columns: 1fr; }
   .dash-nav { flex-direction: row; overflow-x: auto; }

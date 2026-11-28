@@ -1,12 +1,3 @@
-// ============================================
-//  MONEY SERVICE - single source of truth for Send Money execution
-//  Used by the JSON gateway (port 3000, via the XML bridge) and the
-//  standalone protected XML endpoint (port 4000).
-//
-//  executeSendMoney(...) returns { statusCode, body } where `body` is the
-//  EXACT JSON object the API responds with (success or error). This keeps the
-//  original Phase 1 response shapes/codes identical.
-// ============================================
 
 const crypto = require("crypto");
 const User = require("../models/User");
@@ -31,7 +22,7 @@ async function executeSendMoney({ senderUser, to, amount, note, reference, idemp
   const sender = senderUser;
   const idemKey = idempotencyKey;
 
-  // --- 1. Validate: Idempotency-Key, amount, to, note, reference ---
+
   const idemErr = validateIdempotencyKey(idemKey);
   if (idemErr) return { statusCode: idemErr.status, body: idemErr.body };
 
@@ -48,7 +39,7 @@ async function executeSendMoney({ senderUser, to, amount, note, reference, idemp
   const refErr = validateReference(reference);
   if (refErr) return { statusCode: refErr.status, body: refErr.body };
 
-  // --- 2. Idempotency replay / conflict ---
+
   let payloadHash = null;
   if (idemKey) {
     payloadHash = hashPayload("send", toValue, amount, note, reference);
@@ -91,7 +82,7 @@ async function executeSendMoney({ senderUser, to, amount, note, reference, idemp
     }
   }
 
-  // --- 3. Lookup receiver: active & not self ---
+
   const recvRes = await lookupTarget(toValue, sender, {
     field: "to",
     notFoundError: "RECEIVER_NOT_FOUND",
@@ -102,11 +93,11 @@ async function executeSendMoney({ senderUser, to, amount, note, reference, idemp
   if (recvRes.error) return { statusCode: recvRes.error.status, body: recvRes.error.body };
   const receiver = recvRes.user;
 
-  // --- 4. Daily limits (count + amount), reset 00:00 UTC ---
+
   const dailyErr = await checkDailyLimits(sender, amount);
   if (dailyErr) return { statusCode: dailyErr.status, body: dailyErr.body };
 
-  // --- 5. Pre-checks BEFORE debiting sender ---
+
   const amt = round2(amount);
 
   if (sender.balance < amt) {
@@ -138,7 +129,7 @@ async function executeSendMoney({ senderUser, to, amount, note, reference, idemp
     };
   }
 
-  // --- 6. Atomic debit & credit with safe rollback ---
+
   const debitedSender = await User.findOneAndUpdate(
     { _id: sender._id, status: "active", balance: { $gte: amt } },
     { $inc: { balance: -amt } },
@@ -165,7 +156,7 @@ async function executeSendMoney({ senderUser, to, amount, note, reference, idemp
     { new: true }
   );
   if (!creditedReceiver) {
-    // Concurrent race: receiver would exceed cap -> rollback sender, no transaction saved
+
     await User.findByIdAndUpdate(sender._id, { $inc: { balance: amt } });
     return {
       statusCode: 400,
@@ -180,7 +171,7 @@ async function executeSendMoney({ senderUser, to, amount, note, reference, idemp
     };
   }
 
-  // Round stored balances (defensive against float drift from $inc)
+
   const senderBalanceBefore = round2(sender.balance);
   const senderBalanceAfter = round2(debitedSender.balance);
   const receiverBalanceBefore = round2(receiver.balance);
@@ -193,7 +184,7 @@ async function executeSendMoney({ senderUser, to, amount, note, reference, idemp
     await User.findByIdAndUpdate(receiver._id, { balance: receiverBalanceAfter });
   }
 
-  // --- 7. Save transaction & return 201 ---
+
   const transactionId = crypto.randomUUID();
   const txDoc = await Transaction.create({
     transactionId,

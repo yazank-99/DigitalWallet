@@ -53,7 +53,7 @@
   <script src="/wallet-theme.js"></script>
   <script src="/wallet-api.js"></script>
   <script>
-    // already signed in? go straight to dashboard
+
     try { if (WalletAPI.getToken()) location.replace("/dashboard.html"); } catch (e) {}
 
     document.getElementById("eye-btn").innerHTML = window.WALLET_EYE;
@@ -97,7 +97,7 @@
       location.href = "/otp.html";
     }
 
-    // submit on Enter
+
     document.addEventListener("keydown", function (e) { if (e.key === "Enter") onSubmitLogin(); });
   </script>
 </body>

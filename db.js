@@ -1,7 +1,3 @@
-// ============================================
-//  DATABASE CONNECTION - MongoDB Atlas
-//  الاتصال بقاعدة البيانات عبر Mongoose
-// ============================================
 
 const mongoose = require("mongoose");
 

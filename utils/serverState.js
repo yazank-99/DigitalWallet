@@ -1,8 +1,3 @@
-// ============================================
-//  SHARED SERVER STATE (outage simulation)
-//  A JSON file in the project root shared by ALL 3 servers so they agree on
-//  global admin shutdown and per-user shutdown state across separate processes.
-// ============================================
 
 const fs = require("fs");
 const path = require("path");
@@ -30,7 +25,7 @@ function write(state) {
   fs.writeFileSync(FILE, JSON.stringify(state, null, 2));
 }
 
-// ---- Admin (global) shutdown ----
+
 function isAdminShutDown() {
   return read().adminShutdown === true;
 }
@@ -54,7 +49,7 @@ function getAdminShutDownInfo() {
   return { adminShutdown: state.adminShutdown, adminShutdownAt: state.adminShutdownAt };
 }
 
-// ---- Per-user shutdown ----
+
 function setUserShutDown({ userId, username, phone }) {
   const state = read();
   state.userShutdowns[userId] = {
@@ -93,7 +88,7 @@ function getUserShutDownCount() {
   return Object.keys(state.userShutdowns).length;
 }
 
-// ---- Reset ----
+
 function resetAll() {
   write(initialState());
 }

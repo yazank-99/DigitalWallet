@@ -1,7 +1,3 @@
-// ============================================
-//  INTERNAL SERVICE API - Port 4000
-//  XML - بدون أي حماية!
-// ============================================
 
 require("dotenv").config();
 const express = require("express");
@@ -17,17 +13,12 @@ const xmlHelper = require("./utils/xmlHelper");
 
 const app = express();
 
-// Allow the gateway-served UI (port 3000) to call the health check cross-origin
+
 app.use(cors());
 
-// قبول XML كـ text
+
 app.use(express.text({ type: ["application/xml", "text/xml"] }));
 
-// ============================================
-//  DB SYNC WATCHER
-//  Mirror the shared admin-shutdown flag onto THIS process's Mongo connection,
-//  so a shutdown triggered from the gateway (port 3000) also disconnects here.
-// ============================================
 let isSyncing = false;
 setInterval(async () => {
   if (isSyncing) return;
@@ -47,9 +38,6 @@ setInterval(async () => {
   }
 }, 1000);
 
-// ============================================
-//  GLOBAL ADMIN SHUTDOWN GATE (health always passes)
-// ============================================
 app.use((req, res, next) => {
   if (req.method === "GET" && req.path === "/api/server/health") return next();
   if (serverState.isAdminShutDown()) {
@@ -65,9 +53,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// ============================================
-//  GET /api/server/health (Port 4000)
-// ============================================
 app.get("/api/server/health", (req, res) => {
   const adminDown = serverState.isAdminShutDown();
   const connected = mongoose.connection.readyState === 1;
@@ -87,15 +72,11 @@ app.get("/api/server/health", (req, res) => {
   });
 });
 
-// ============================================
-//  12. POST /internal/account
-//  XML in → XML out — بدون أي حماية
-// ============================================
 app.post("/internal/account", async (req, res) => {
   const xmlBody = req.body;
   const contentType = req.headers["content-type"];
 
-  // فحص Content-Type
+
   if (!contentType || (!contentType.includes("xml"))) {
     res.set("Content-Type", "application/xml");
     return res.status(400).send(buildErrorXml(
@@ -108,7 +89,7 @@ app.post("/internal/account", async (req, res) => {
     ));
   }
 
-  // فحص أن Body موجود
+
   if (!xmlBody || xmlBody.trim() === "") {
     res.set("Content-Type", "application/xml");
     return res.status(400).send(buildErrorXml(
@@ -121,7 +102,7 @@ app.post("/internal/account", async (req, res) => {
     ));
   }
 
-  // تحليل الـ XML
+
   parseString(xmlBody, { explicitArray: false }, async (err, result) => {
     if (err) {
       res.set("Content-Type", "application/xml");
@@ -135,7 +116,7 @@ app.post("/internal/account", async (req, res) => {
       ));
     }
 
-    // فحص وجود العنصر الجذر <request>
+
     if (!result || !result.request) {
       res.set("Content-Type", "application/xml");
       return res.status(400).send(buildErrorXml(
@@ -149,7 +130,7 @@ app.post("/internal/account", async (req, res) => {
       ));
     }
 
-    // فحص وجود عنصر <phone>
+
     const phone = result.request.phone;
     if (!phone || phone.trim() === "") {
       res.set("Content-Type", "application/xml");
@@ -164,7 +145,7 @@ app.post("/internal/account", async (req, res) => {
       ));
     }
 
-    // Per-user shutdown: only this user's phone is blocked; other users still get 200
+
     if (serverState.getUserShutDownByPhone(phone)) {
       res.set("Content-Type", "application/xml");
       return res.status(503).send(
@@ -172,7 +153,7 @@ app.post("/internal/account", async (req, res) => {
       );
     }
 
-    // فحص صيغة رقم الهاتف
+
     if (!/^07\d{8}$/.test(phone)) {
       res.set("Content-Type", "application/xml");
       return res.status(400).send(buildErrorXml(
@@ -186,7 +167,7 @@ app.post("/internal/account", async (req, res) => {
       ));
     }
 
-    // البحث عن المستخدم
+
     const user = await User.findOne({ phone });
     if (!user) {
       res.set("Content-Type", "application/xml");
@@ -199,7 +180,7 @@ app.post("/internal/account", async (req, res) => {
       ));
     }
 
-    // يرجع كل البيانات بدون فلترة
+
     const builder = new Builder({ rootName: "account", headless: false });
     const xml = builder.buildObject({
       id: user.id,
@@ -219,23 +200,18 @@ app.post("/internal/account", async (req, res) => {
   });
 });
 
-// ============================================
-//  POST /internal/money/send (Phase 7A)
-//  Standalone PROTECTED XML Send Money API.
-//  Auth comes ONLY from <auth> in the XML body (never HTTP headers).
-// ============================================
 app.post("/internal/money/send", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
 
-  // 2. XML well-formedness (admin-shutdown gate handled by the global middleware)
+
   if (!xmlHelper.isWellFormedBasicXml(xmlBody, "sendMoneyRequest")) {
     return res.status(400).send(
       xmlHelper.buildErrorXml({ code: "INVALID_XML", message: "Request body is missing or not well-formed XML" })
     );
   }
 
-  // 3. XML authorization — <auth> ONLY, never from HTTP headers
+
   const authSection = xmlHelper.extractSection(xmlBody, "auth");
   const authUser = authSection ? xmlHelper.extractTag(authSection, "username") : null;
   const authPass = authSection ? xmlHelper.extractTag(authSection, "password") : null;
@@ -253,7 +229,7 @@ app.post("/internal/money/send", async (req, res) => {
     );
   }
 
-  // 4. Database check
+
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).send(
       xmlHelper.buildErrorXml({
@@ -265,7 +241,7 @@ app.post("/internal/money/send", async (req, res) => {
     );
   }
 
-  // 5. Actor identity
+
   const actorSection = xmlHelper.extractSection(xmlBody, "actor");
   const actorUsernameRaw = actorSection ? xmlHelper.extractTag(actorSection, "username") : null;
   const actorPhoneRaw = actorSection ? xmlHelper.extractTag(actorSection, "phone") : null;
@@ -284,7 +260,7 @@ app.post("/internal/money/send", async (req, res) => {
     );
   }
 
-  // Per-user outage check (by phone OR username)
+
   if (serverState.getUserShutDownByPhone(phone) || serverState.getUserShutDownByUsername(username)) {
     return res.status(503).send(
       xmlHelper.buildErrorXml({
@@ -322,7 +298,7 @@ app.post("/internal/money/send", async (req, res) => {
     );
   }
 
-  // 6. Transfer execution
+
   const transferSection = xmlHelper.extractSection(xmlBody, "transfer");
   const toRaw = transferSection ? xmlHelper.extractTag(transferSection, "to") : null;
   const amountRaw = transferSection ? xmlHelper.extractTag(transferSection, "amount") : null;
@@ -335,10 +311,10 @@ app.post("/internal/money/send", async (req, res) => {
   const reference = referenceRaw !== null ? xmlHelper.unescapeXml(referenceRaw) : undefined;
   const idempotencyKey = idemRaw !== null ? xmlHelper.unescapeXml(idemRaw) : undefined;
 
-  // Strict amount parsing: reject non-numeric strings like "abc"
+
   let amount;
   if (amountRaw === null || amountRaw.trim() === "") {
-    amount = undefined; // moneyService will return VALIDATION_ERROR
+    amount = undefined;
   } else {
     const n = Number(amountRaw);
     if (!Number.isFinite(n)) {
@@ -366,7 +342,7 @@ app.post("/internal/money/send", async (req, res) => {
     return res.status(result.statusCode).send(xmlHelper.buildSendMoneyResponseXml(result.body));
   }
 
-  // error -> <error> XML with details = body minus { success, error, message }
+
   const b = result.body || {};
   const details = {};
   Object.keys(b).forEach((k) => {
@@ -377,13 +353,6 @@ app.post("/internal/money/send", async (req, res) => {
   );
 });
 
-// ============================================
-//  CLEAN INTERNAL XML ENDPOINTS (Phase 8A)
-//  Same strict order as /internal/money/send:
-//  admin-gate (middleware) -> well-formedness -> <auth> -> DB -> per-user outage
-// ============================================
-
-// Shared gate: well-formedness + <auth> + DB check. Returns {ok} or {status, xml}.
 function xmlAuthGate(xmlBody, rootTag) {
   if (!xmlHelper.isWellFormedBasicXml(xmlBody, rootTag)) {
     return { status: 400, xml: xmlHelper.buildErrorXml({ code: "INVALID_XML", message: "Request body is missing or not well-formed XML" }) };
@@ -403,7 +372,7 @@ function xmlAuthGate(xmlBody, rootTag) {
   return { ok: true };
 }
 
-// Convert a service error body into <error> XML.
+
 function errFromBody(body) {
   const details = {};
   Object.keys(body).forEach((k) => {
@@ -412,8 +381,6 @@ function errFromBody(body) {
   return xmlHelper.buildErrorXml({ code: body.error, message: body.message, details });
 }
 
-// Validate an <actor> block (username + phone + active) incl. per-user outage.
-// Returns {user} or {status, xml}.
 async function resolveActor(xmlBody) {
   const actorSection = xmlHelper.extractSection(xmlBody, "actor");
   const uRaw = actorSection ? xmlHelper.extractTag(actorSection, "username") : null;
@@ -436,7 +403,7 @@ async function resolveActor(xmlBody) {
   return { user };
 }
 
-// --- 3a. POST /internal/user/lookup ---
+
 app.post("/internal/user/lookup", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
@@ -457,7 +424,7 @@ app.post("/internal/user/lookup", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// --- 3b. POST /internal/money/request ---
+
 app.post("/internal/money/request", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
@@ -494,14 +461,14 @@ app.post("/internal/money/request", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// --- 3c. POST /internal/money/request/lookup ---
+
 app.post("/internal/money/request/lookup", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
   const gate = xmlAuthGate(xmlBody, "requestLookupRequest");
   if (!gate.ok) return res.status(gate.status).send(gate.xml);
 
-  // No per-user check (only a requestId is supplied; admin gate still applies).
+
   const lookupSection = xmlHelper.extractSection(xmlBody, "lookup");
   const ridRaw = lookupSection ? xmlHelper.extractTag(lookupSection, "requestId") : null;
   if (!ridRaw) return res.status(400).send(xmlHelper.buildErrorXml({ code: "VALIDATION_ERROR", message: "<lookup><requestId> is required" }));
@@ -511,7 +478,7 @@ app.post("/internal/money/request/lookup", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// --- 3d. POST /internal/money/request/respond ---
+
 app.post("/internal/money/request/respond", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
@@ -543,7 +510,7 @@ app.post("/internal/money/request/respond", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// --- 3e. POST /internal/money/history ---
+
 app.post("/internal/money/history", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
@@ -566,13 +533,6 @@ app.post("/internal/money/history", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// ============================================
-//  E-VOUCHER XML ENDPOINTS (Phase 9A)
-//  Same strict order: admin-gate (middleware) -> well-formedness -> <auth>
-//  -> DB -> <actor> validation (incl. per-user outage).
-// ============================================
-
-// --- POST /internal/evouchers/list ---
 app.post("/internal/evouchers/list", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
@@ -599,7 +559,7 @@ app.post("/internal/evouchers/list", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// --- POST /internal/evouchers/get ---
+
 app.post("/internal/evouchers/get", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
@@ -617,7 +577,7 @@ app.post("/internal/evouchers/get", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// --- POST /internal/evouchers/purchase ---
+
 app.post("/internal/evouchers/purchase", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
@@ -641,7 +601,7 @@ app.post("/internal/evouchers/purchase", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// --- POST /internal/evouchers/my-vouchers ---
+
 app.post("/internal/evouchers/my-vouchers", async (req, res) => {
   res.set("Content-Type", "application/xml");
   const xmlBody = typeof req.body === "string" ? req.body : "";
@@ -664,9 +624,6 @@ app.post("/internal/evouchers/my-vouchers", async (req, res) => {
   return res.status(result.statusCode).send(errFromBody(result.body));
 });
 
-// ============================================
-//  Helper: بناء رسالة خطأ بـ XML مع تفاصيل
-// ============================================
 function buildErrorXml(code, message, details) {
   const builder = new Builder({ rootName: "error", headless: false });
   const obj = { code, message };
@@ -676,7 +633,7 @@ function buildErrorXml(code, message, details) {
   return builder.buildObject(obj);
 }
 
-// Outage-state error XML with explicit DB bits
+
 function buildStateXml(code, scope, message) {
   const builder = new Builder({ rootName: "error", headless: false });
   return builder.buildObject({
@@ -688,9 +645,6 @@ function buildStateXml(code, scope, message) {
   });
 }
 
-// ============================================
-//  Handle 404
-// ============================================
 app.use((req, res) => {
   res.set("Content-Type", "application/xml");
   res.status(404).send(buildErrorXml(
@@ -708,11 +662,6 @@ app.use((req, res) => {
   ));
 });
 
-// ============================================
-//  START SERVER
-// ============================================
-// Internal XML service port. NEVER use process.env.PORT here — on Render that is
-// the public web port and would collide (EADDRINUSE) with the gateway.
 const PORT = process.env.INTERNAL_PORT || 4000;
 app.listen(PORT, () => {
   console.log(`\n  Internal Service (XML - NO AUTHENTICATION!)`);

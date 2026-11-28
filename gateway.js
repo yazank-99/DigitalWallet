@@ -1,7 +1,3 @@
-// ============================================
-//  PUBLIC GATEWAY API - Port 3000
-//  JSON - محمي بـ Token
-// ============================================
 
 require("dotenv").config();
 const express = require("express");
@@ -44,26 +40,14 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static("public"));
 
-// Read signing secrets from the environment (.env locally, Render env vars in
-// production). The fallbacks are insecure dev-only defaults — never real secrets.
 const JWT_SECRET = process.env.JWT_SECRET || "dev-insecure-jwt-secret-change-me";
 const PUBLIC_TOKEN_SECRET = process.env.PUBLIC_TOKEN_SECRET || "dev-insecure-public-token-secret-change-me";
 const GATEWAY_START = Date.now();
 
-// ============================================
-//  LIGHTWEIGHT HEALTH CHECK (for Render)
-//  Placed before every gate so it always returns 200, even during an
-//  admin shutdown — Render uses it only to confirm the process is alive.
-// ============================================
 app.get("/health", (req, res) => {
   res.status(200).json({ status: "ok" });
 });
 
-// ============================================
-//  GLOBAL ADMIN SHUTDOWN GATE
-//  When an admin shutdown is active, block everything except the admin
-//  recovery routes and the health check. Placed before all routes.
-// ============================================
 app.use((req, res, next) => {
   if (!serverState.isAdminShutDown()) return next();
   const allowed =
@@ -81,7 +65,7 @@ app.use((req, res, next) => {
   });
 });
 
-// Guard for database-dependent routes: clean 503 instead of a mongoose timeout
+
 function requireDbConnected(req, res, next) {
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).json({
@@ -95,7 +79,7 @@ function requireDbConnected(req, res, next) {
   next();
 }
 
-// Per-user shutdown gate (applied after verifyBearerToken on account & money routes)
+
 function checkUserShutdown(req, res, next) {
   if (serverState.getUserShutDownById(req.user.userId)) {
     return res.status(503).json({
@@ -111,7 +95,7 @@ function checkUserShutdown(req, res, next) {
   next();
 }
 
-// Admin credentials gate (never via URL query params)
+
 function verifyAdmin(req, res, next) {
   let username;
   let password;
@@ -139,10 +123,6 @@ function verifyAdmin(req, res, next) {
   next();
 }
 
-// ============================================
-//  VALIDATION HELPER
-//  يفحص الحقول المطلوبة ويرجع تفاصيل الناقص
-// ============================================
 function validateRequired(body, requiredFields) {
   const missing = [];
   const received = {};
@@ -159,7 +139,7 @@ function validateRequired(body, requiredFields) {
         message: `'${field.name}' is required (${field.description})`,
       });
     } else {
-      // Type validation
+
       if (field.type === "string" && typeof value !== "string") {
         errors.push({
           field: field.name,
@@ -186,11 +166,6 @@ function validateRequired(body, requiredFields) {
   };
 }
 
-// ============================================
-//  MIDDLEWARE - التحقق من التوكنات
-// ============================================
-
-// التحقق من Public Token
 function verifyPublicToken(req, res, next) {
   const publicToken = req.headers["x-public-token"];
 
@@ -232,7 +207,7 @@ function verifyPublicToken(req, res, next) {
   }
 }
 
-// التحقق من Bearer Token
+
 function verifyBearerToken(req, res, next) {
   const authHeader = req.headers["authorization"];
 
@@ -287,9 +262,6 @@ function verifyBearerToken(req, res, next) {
   }
 }
 
-// ============================================
-//  MIDDLEWARE - التحقق أن Body يحتوي JSON
-// ============================================
 function requireJsonBody(req, res, next) {
   if (!req.body || Object.keys(req.body).length === 0) {
     return res.status(400).json({
@@ -302,10 +274,6 @@ function requireJsonBody(req, res, next) {
   next();
 }
 
-// ============================================
-//  1. POST /api/auth/public-token
-//  جلب Public Token - لا يحتاج أي شيء
-// ============================================
 app.post("/api/auth/public-token", (req, res) => {
   const sessionId = crypto.randomUUID();
 
@@ -330,10 +298,6 @@ app.post("/api/auth/public-token", (req, res) => {
   });
 });
 
-// ============================================
-//  2. POST /api/auth/otp/send  (alias: /api/auth/request-otp)
-//  Issue a real dynamic 5-digit OTP (5-min TTL) — needs Public Token + phone
-// ============================================
 const requestOtpHandler = async (req, res) => {
   const validation = validateRequired(req.body, [
     { name: "phone", type: "string", description: "User phone number, e.g. '0791234567'" },
@@ -353,7 +317,7 @@ const requestOtpHandler = async (req, res) => {
 
   const { phone } = req.body;
 
-  // فحص صيغة رقم الهاتف
+
   if (!/^07\d{8}$/.test(phone)) {
     return res.status(400).json({
       success: false,
@@ -386,7 +350,7 @@ const requestOtpHandler = async (req, res) => {
   res.status(200).json({
     success: true,
     message: "OTP sent successfully to " + phone,
-    otp: issued.code, // sandbox delivery for QA automation & future UI
+    otp: issued.code,
     expiresInSeconds: issued.expiresInSeconds,
     expiresAt: issued.expiresAt,
     data: {
@@ -398,10 +362,6 @@ const requestOtpHandler = async (req, res) => {
 app.post("/api/auth/otp/send", verifyPublicToken, requireDbConnected, requireJsonBody, requestOtpHandler);
 app.post("/api/auth/request-otp", verifyPublicToken, requireDbConnected, requireJsonBody, requestOtpHandler);
 
-// ============================================
-//  2b. POST /api/auth/resend-otp  (alias: /api/auth/otp/resend)
-//  Invalidate the old OTP and issue a brand-new one (fresh 5-min TTL)
-// ============================================
 const resendOtpHandler = async (req, res) => {
   const validation = validateRequired(req.body, [
     { name: "phone", type: "string", description: "User phone number, e.g. '0791234567'" },
@@ -473,10 +433,6 @@ const resendOtpHandler = async (req, res) => {
 app.post("/api/auth/resend-otp", verifyPublicToken, requireDbConnected, requireJsonBody, resendOtpHandler);
 app.post("/api/auth/otp/resend", verifyPublicToken, requireDbConnected, requireJsonBody, resendOtpHandler);
 
-// ============================================
-//  3. POST /api/auth/otp/verify  (alias: /api/auth/verify-otp)
-//  Verify the dynamic OTP against the requesting user only
-// ============================================
 const verifyOtpHandler = async (req, res) => {
   const validation = validateRequired(req.body, [
     { name: "phone", type: "string", description: "Phone number used in OTP send" },
@@ -497,7 +453,7 @@ const verifyOtpHandler = async (req, res) => {
 
   const { phone, otp } = req.body;
 
-  // فحص صيغة الـ OTP
+
   if (!/^\d{5}$/.test(otp)) {
     return res.status(400).json({
       success: false,
@@ -533,7 +489,7 @@ const verifyOtpHandler = async (req, res) => {
     return res.status(400).json({ success: false, error: "USER_NOT_FOUND", message: "No account found with this phone number" });
   }
 
-  // Dynamic OTP verification — strictly scoped to this user
+
   const result = await otpService.verifyOtp(user, otp);
   if (result.error) return res.status(result.error.status).json(result.error.body);
 
@@ -552,10 +508,6 @@ const verifyOtpHandler = async (req, res) => {
 app.post("/api/auth/otp/verify", verifyPublicToken, requireDbConnected, requireJsonBody, verifyOtpHandler);
 app.post("/api/auth/verify-otp", verifyPublicToken, requireDbConnected, requireJsonBody, verifyOtpHandler);
 
-// ============================================
-//  4. POST /api/auth/login
-//  تسجيل دخول
-// ============================================
 app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBody, async (req, res) => {
   const validation = validateRequired(req.body, [
     { name: "username", type: "string", description: "Account username" },
@@ -636,10 +588,6 @@ app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBo
   });
 });
 
-// ============================================
-//  5. GET /api/account/profile
-//  جلب بيانات الحساب
-// ============================================
 app.get("/api/account/profile", verifyBearerToken, requireDbConnected, checkUserShutdown, async (req, res) => {
   const user = await User.findById(req.user.userId);
 
@@ -664,10 +612,6 @@ app.get("/api/account/profile", verifyBearerToken, requireDbConnected, checkUser
   });
 });
 
-// ============================================
-//  6. PUT /api/account/profile
-//  تحديث كامل - كل الحقول مطلوبة
-// ============================================
 app.put("/api/account/profile", verifyBearerToken, requireDbConnected, checkUserShutdown, requireJsonBody, async (req, res) => {
   const validation = validateRequired(req.body, [
     { name: "name", type: "string", description: "Full name" },
@@ -694,7 +638,7 @@ app.put("/api/account/profile", verifyBearerToken, requireDbConnected, checkUser
 
   const { name, email, phone } = req.body;
 
-  // Email format validation
+
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({
       success: false,
@@ -730,10 +674,6 @@ app.put("/api/account/profile", verifyBearerToken, requireDbConnected, checkUser
   });
 });
 
-// ============================================
-//  7. PATCH /api/account/profile
-//  تحديث جزئي - حقل واحد على الأقل
-// ============================================
 app.patch("/api/account/profile", verifyBearerToken, requireDbConnected, checkUserShutdown, requireJsonBody, async (req, res) => {
   const { name, email, phone } = req.body;
   const allowedFields = ["name", "email", "phone"];
@@ -752,7 +692,7 @@ app.patch("/api/account/profile", verifyBearerToken, requireDbConnected, checkUs
     });
   }
 
-  // Email format validation (if provided)
+
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({
       success: false,
@@ -789,10 +729,6 @@ app.patch("/api/account/profile", verifyBearerToken, requireDbConnected, checkUs
   });
 });
 
-// ============================================
-//  8. DELETE /api/account/deactivate
-//  تعطيل الحساب
-// ============================================
 app.delete("/api/account/deactivate", verifyBearerToken, requireDbConnected, checkUserShutdown, async (req, res) => {
   const user = await User.findById(req.user.userId);
 
@@ -828,10 +764,6 @@ app.delete("/api/account/deactivate", verifyBearerToken, requireDbConnected, che
   });
 });
 
-// ============================================
-//  9. GET /api/account/balance
-//  جلب الرصيد
-// ============================================
 app.get("/api/account/balance", verifyBearerToken, requireDbConnected, checkUserShutdown, async (req, res) => {
   const user = await User.findById(req.user.userId);
 
@@ -853,25 +785,14 @@ app.get("/api/account/balance", verifyBearerToken, requireDbConnected, checkUser
   });
 });
 
-// ============================================
-//  10. SEND MONEY
-//  POST /api/account/transfer  (+ alias POST /api/money/send)
-//  Body: { to, amount, note?, reference? }
-//  نفس الـ handler للمسارين تماماً
-// ============================================
-// JSON-to-XML bridge: gateway builds a protected <sendMoneyRequest> XML and
-// forwards it to the standalone XML Send Money API on port 4000, then maps the
-// XML response back to the EXACT existing JSON response shape and status code.
 const sendMoneyHandler = async (req, res) => {
   const { to, amount, note, reference } = req.body;
 
-  // Identity from JWT, with fallback to the DB lookup requireActiveUser performed
+
   const username = req.user.username || req.activeUser.username;
   const phone = req.user.phone || req.activeUser.phone;
   const name = req.activeUser.name;
 
-  // Pre-validate amount TYPE before serializing to XML (text loses JS types):
-  // reject a present-but-non-numeric amount (e.g. "25") with 400 INVALID_TYPE.
   if (amount !== undefined && amount !== null && (typeof amount !== "number" || !Number.isFinite(amount))) {
     return res.status(400).json({
       success: false,
@@ -883,7 +804,7 @@ const sendMoneyHandler = async (req, res) => {
     });
   }
 
-  // Build the escaped <sendMoneyRequest> XML
+
   const idemKey = req.headers["idempotency-key"];
   const E = xmlHelper.escapeXml;
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<sendMoneyRequest>\n';
@@ -905,7 +826,7 @@ const sendMoneyHandler = async (req, res) => {
   xml += "  </transfer>\n";
   xml += "</sendMoneyRequest>";
 
-  // Forward to the XML service (port 4000) over real HTTP
+
   let httpStatus;
   let xmlResp;
   try {
@@ -926,7 +847,7 @@ const sendMoneyHandler = async (req, res) => {
     });
   }
 
-  // Map the XML response back to the exact JSON shape
+
   if (xmlResp && xmlResp.indexOf("<sendMoneyResponse") !== -1) {
     const dataSection = xmlHelper.extractSection(xmlResp, "data");
     const noteRaw = xmlHelper.extractTag(dataSection, "note");
@@ -950,7 +871,7 @@ const sendMoneyHandler = async (req, res) => {
     return res.status(httpStatus).json(body);
   }
 
-  // Error XML -> reconstruct { success:false, error, message, ...details }
+
   const code = xmlHelper.extractTag(xmlResp, "code");
   const message = xmlHelper.unescapeXml(xmlHelper.extractTag(xmlResp, "message"));
   const detailsJson = xmlHelper.extractTag(xmlResp, "detailsJson");
@@ -968,12 +889,6 @@ const sendMoneyHandler = async (req, res) => {
 app.post("/api/account/transfer", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, requireJsonBody, sendMoneyHandler);
 app.post("/api/money/send", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, requireJsonBody, sendMoneyHandler);
 
-// ============================================
-//  REQUEST MONEY (Phase 2)
-//  direction: incoming = I'm the PAYER | outgoing = I'm the REQUESTER
-// ============================================
-
-// Bulk auto-expire the logged-in user's overdue pending requests
 async function autoExpireRequests(user) {
   await MoneyRequest.updateMany(
     {
@@ -985,7 +900,7 @@ async function autoExpireRequests(user) {
   );
 }
 
-// Shape a MoneyRequest doc for the response, with direction relative to `user`
+
 function formatRequest(r, user) {
   return {
     requestId: r.requestId,
@@ -1002,16 +917,16 @@ function formatRequest(r, user) {
   };
 }
 
-// ----- 1. POST /api/money/request -----
+
 app.post("/api/money/request", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, requireJsonBody, async (req, res) => {
   const requester = req.activeUser;
   const { from, amount, note, reference, expiresInSeconds } = req.body;
 
-  // amount
+
   const amountErr = validateAmount(amount);
   if (amountErr) return res.status(amountErr.status).json(amountErr.body);
 
-  // target payer (string + lookup + self + active)
+
   const fromCheck = validateTargetValue(from, "from");
   if (fromCheck.error) return res.status(fromCheck.error.status).json(fromCheck.error.body);
   const payerRes = await lookupTarget(fromCheck.value, requester, {
@@ -1024,13 +939,13 @@ app.post("/api/money/request", verifyBearerToken, requireDbConnected, requireAct
   if (payerRes.error) return res.status(payerRes.error.status).json(payerRes.error.body);
   const payer = payerRes.user;
 
-  // note / reference
+
   const noteErr = validateNote(note);
   if (noteErr) return res.status(noteErr.status).json(noteErr.body);
   const refErr = validateReference(reference);
   if (refErr) return res.status(refErr.status).json(refErr.body);
 
-  // expiresInSeconds (optional)
+
   let expirySeconds = DEFAULT_REQUEST_EXPIRY_SECONDS;
   if (expiresInSeconds !== undefined && expiresInSeconds !== null) {
     if (
@@ -1050,7 +965,7 @@ app.post("/api/money/request", verifyBearerToken, requireDbConnected, requireAct
     expirySeconds = expiresInSeconds;
   }
 
-  // bulk auto-expire, then enforce pending cap on outgoing requests
+
   await autoExpireRequests(requester);
   const pendingCount = await MoneyRequest.countDocuments({
     requesterId: requester._id,
@@ -1104,7 +1019,7 @@ app.post("/api/money/request", verifyBearerToken, requireDbConnected, requireAct
   });
 });
 
-// ----- 2. GET /api/money/requests -----
+
 app.get("/api/money/requests", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, async (req, res) => {
   const user = req.activeUser;
 
@@ -1117,19 +1032,19 @@ app.get("/api/money/requests", verifyBearerToken, requireDbConnected, requireAct
       received,
     });
 
-  // direction
+
   const direction = req.query.direction === undefined ? "all" : req.query.direction;
   if (!["incoming", "outgoing", "all"].includes(direction)) {
     return invalidQuery("direction", req.query.direction);
   }
 
-  // status
+
   const status = req.query.status === undefined ? "all" : req.query.status;
   if (!["pending", "paid", "rejected", "cancelled", "expired", "all"].includes(status)) {
     return invalidQuery("status", req.query.status);
   }
 
-  // page
+
   let page = 1;
   if (req.query.page !== undefined) {
     if (!/^\d+$/.test(req.query.page) || parseInt(req.query.page, 10) < 1) {
@@ -1138,7 +1053,7 @@ app.get("/api/money/requests", verifyBearerToken, requireDbConnected, requireAct
     page = parseInt(req.query.page, 10);
   }
 
-  // limit
+
   let limit = 10;
   if (req.query.limit !== undefined) {
     if (!/^\d+$/.test(req.query.limit)) {
@@ -1152,7 +1067,7 @@ app.get("/api/money/requests", verifyBearerToken, requireDbConnected, requireAct
 
   await autoExpireRequests(user);
 
-  // base filter by direction
+
   let filter;
   if (direction === "incoming") filter = { payerId: user._id };
   else if (direction === "outgoing") filter = { requesterId: user._id };
@@ -1180,7 +1095,7 @@ app.get("/api/money/requests", verifyBearerToken, requireDbConnected, requireAct
   });
 });
 
-// ----- 3. GET /api/money/requests/:requestId -----
+
 app.get("/api/money/requests/:requestId", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, async (req, res) => {
   const user = req.activeUser;
   const r = await MoneyRequest.findOne({ requestId: req.params.requestId });
@@ -1213,12 +1128,12 @@ app.get("/api/money/requests/:requestId", verifyBearerToken, requireDbConnected,
   });
 });
 
-// ----- 4. POST /api/money/requests/:requestId/pay -----
+
 app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, async (req, res) => {
   const payer = req.activeUser;
   const { requestId } = req.params;
 
-  // idempotency key format
+
   const idemKey = req.headers["idempotency-key"];
   const idemErr = validateIdempotencyKey(idemKey);
   if (idemErr) return res.status(idemErr.status).json(idemErr.body);
@@ -1232,7 +1147,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     });
   }
 
-  // only the designated payer may pay
+
   if (!r.payerId.equals(payer._id)) {
     return res.status(403).json({
       success: false,
@@ -1241,7 +1156,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     });
   }
 
-  // idempotency replay / conflict (checked before status so replays succeed)
+
   let payloadHash = null;
   if (idemKey) {
     payloadHash = hashPayload("pay", requestId, r.amount, r.note, r.reference);
@@ -1273,7 +1188,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     }
   }
 
-  // expiry
+
   if (r.status === "pending" && new Date() > r.expiresAt) {
     r.status = "expired";
     r.updatedAt = new Date();
@@ -1293,7 +1208,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     });
   }
 
-  // requester must still exist & be active
+
   const requester = await User.findById(r.requesterId);
   if (!requester || requester.status !== "active") {
     return res.status(400).json({
@@ -1305,11 +1220,11 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
 
   const amt = round2(r.amount);
 
-  // daily limits for the payer
+
   const dailyErr = await checkDailyLimits(payer, amt);
   if (dailyErr) return res.status(dailyErr.status).json(dailyErr.body);
 
-  // pre-checks BEFORE debiting (keep status pending)
+
   if (payer.balance < amt) {
     return res.status(400).json({
       success: false,
@@ -1332,7 +1247,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     });
   }
 
-  // race-safe: atomically claim the pending (non-expired) request
+
   const claimed = await MoneyRequest.findOneAndUpdate(
     { requestId, status: "pending", expiresAt: { $gt: new Date() } },
     { $set: { status: "processing", updatedAt: new Date() } },
@@ -1346,7 +1261,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     });
   }
 
-  // atomically debit payer
+
   const debitedPayer = await User.findOneAndUpdate(
     { _id: payer._id, status: "active", balance: { $gte: amt } },
     { $inc: { balance: -amt } },
@@ -1368,14 +1283,14 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     });
   }
 
-  // atomically credit requester
+
   const creditedRequester = await User.findOneAndUpdate(
     { _id: requester._id, status: "active", balance: { $lte: round2(MAX_WALLET_BALANCE - amt) } },
     { $inc: { balance: amt } },
     { new: true }
   );
   if (!creditedRequester) {
-    // refund payer and revert request
+
     await User.findByIdAndUpdate(payer._id, { $inc: { balance: amt } });
     await MoneyRequest.findOneAndUpdate(
       { requestId },
@@ -1391,7 +1306,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     });
   }
 
-  // round stored balances (defensive against float drift)
+
   const senderBalanceBefore = round2(payer.balance);
   const senderBalanceAfter = round2(debitedPayer.balance);
   const receiverBalanceBefore = round2(requester.balance);
@@ -1403,7 +1318,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
     await User.findByIdAndUpdate(requester._id, { balance: receiverBalanceAfter });
   }
 
-  // save transaction & mark request paid
+
   const transactionId = crypto.randomUUID();
   const txDoc = await Transaction.create({
     transactionId,
@@ -1448,7 +1363,7 @@ app.post("/api/money/requests/:requestId/pay", verifyBearerToken, requireDbConne
   });
 });
 
-// ----- 5. POST /api/money/requests/:requestId/reject -----
+
 app.post("/api/money/requests/:requestId/reject", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, async (req, res) => {
   const user = req.activeUser;
   const r = await MoneyRequest.findOne({ requestId: req.params.requestId });
@@ -1503,7 +1418,7 @@ app.post("/api/money/requests/:requestId/reject", verifyBearerToken, requireDbCo
   });
 });
 
-// ----- 6. POST /api/money/requests/:requestId/cancel -----
+
 app.post("/api/money/requests/:requestId/cancel", verifyBearerToken, requireDbConnected, requireActiveUser, checkUserShutdown, async (req, res) => {
   const user = req.activeUser;
   const r = await MoneyRequest.findOne({ requestId: req.params.requestId });
@@ -1558,12 +1473,6 @@ app.post("/api/money/requests/:requestId/cancel", verifyBearerToken, requireDbCo
   });
 });
 
-// ============================================
-//  TRANSACTION HISTORY (Phase 3)
-//  GET /api/money/transactions
-// ============================================
-
-// Shape a Transaction doc for the response, relative to `user`
 function formatTransaction(t, user) {
   const outgoing = t.fromUserId.equals(user._id);
   return {
@@ -1607,19 +1516,19 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
       received,
     });
 
-  // type
+
   const type = req.query.type === undefined ? "all" : req.query.type;
   if (!["send", "request_payment", "all"].includes(type)) {
     return invalidQuery("type", req.query.type);
   }
 
-  // direction
+
   const direction = req.query.direction === undefined ? "all" : req.query.direction;
   if (!["incoming", "outgoing", "all"].includes(direction)) {
     return invalidQuery("direction", req.query.direction);
   }
 
-  // reference (exact match, trimmed, max 64)
+
   let reference;
   if (req.query.reference !== undefined) {
     if (typeof req.query.reference !== "string") {
@@ -1631,7 +1540,7 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
     }
   }
 
-  // fromDate / toDate (ISO 8601)
+
   let fromDateObj;
   let toDateObj;
   if (req.query.fromDate !== undefined) {
@@ -1643,7 +1552,7 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
   if (req.query.toDate !== undefined) {
     const v = req.query.toDate;
     if (!ISO_DATE_ONLY.test(v) && !ISO_FULL.test(v)) return invalidDate("toDate", v);
-    // date-only toDate => end of that UTC day
+
     toDateObj = new Date(ISO_DATE_ONLY.test(v) ? v + "T23:59:59.999Z" : v);
     if (isNaN(toDateObj.getTime())) return invalidDate("toDate", v);
   }
@@ -1657,7 +1566,7 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
     });
   }
 
-  // page
+
   let page = 1;
   if (req.query.page !== undefined) {
     if (!/^\d+$/.test(req.query.page) || parseInt(req.query.page, 10) < 1) {
@@ -1666,7 +1575,7 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
     page = parseInt(req.query.page, 10);
   }
 
-  // limit
+
   let limit = 10;
   if (req.query.limit !== undefined) {
     if (!/^\d+$/.test(req.query.limit)) return invalidQuery("limit", req.query.limit);
@@ -1674,7 +1583,7 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
     if (limit < 1 || limit > 50) return invalidQuery("limit", req.query.limit);
   }
 
-  // build filter (user must be a party to the transaction)
+
   let filter;
   if (direction === "incoming") filter = { toUserId: user._id };
   else if (direction === "outgoing") filter = { fromUserId: user._id };
@@ -1709,11 +1618,6 @@ app.get("/api/money/transactions", verifyBearerToken, requireDbConnected, requir
   });
 });
 
-// ============================================
-//  PER-USER OUTAGE SIMULATION (Port 3000)
-//  Shuts down ONLY the logged-in user across the 3 training ports.
-//  (restart & health bypass checkUserShutdown)
-// ============================================
 app.post("/api/server/shutdown", verifyBearerToken, requireDbConnected, requireActiveUser, (req, res) => {
   const userId = req.activeUser._id.toString();
   if (serverState.getUserShutDownById(userId)) {
@@ -1766,7 +1670,7 @@ app.get("/api/server/health", (req, res) => {
   const adminDown = serverState.isAdminShutDown();
   const connected = mongoose.connection.readyState === 1;
 
-  // Optionally reflect the caller's own per-user session if a Bearer token is sent
+
   let mySessionShutdown = false;
   let myDbDisconnectedBit = 0;
   const authHeader = req.headers["authorization"];
@@ -1778,7 +1682,7 @@ app.get("/api/server/health", (req, res) => {
         myDbDisconnectedBit = 1;
       }
     } catch (_) {
-      // ignore invalid token for health
+
     }
   }
 
@@ -1801,9 +1705,6 @@ app.get("/api/server/health", (req, res) => {
   });
 });
 
-// ============================================
-//  ADMIN ENDPOINTS (Port 3000) — protected by verifyAdmin
-// ============================================
 app.post("/admin/shutdown", verifyAdmin, async (req, res) => {
   if (serverState.isAdminShutDown()) {
     return res.status(400).json({
@@ -1891,12 +1792,6 @@ app.get("/admin/users", verifyAdmin, async (req, res) => {
   });
 });
 
-// ============================================
-//  E-VOUCHERS (Phase 9B)
-//  User routes bridge to Port 4000 XML; admin routes call the service directly.
-// ============================================
-
-// Build an e-voucher XML request (auth from .env + actor + inner section)
 function evBuildXml(root, req, inner) {
   const E = xmlHelper.escapeXml;
   const username = req.user.username || req.activeUser.username;
@@ -1988,7 +1883,7 @@ function parsePurchase(block) {
 
 const evUserChain = [requireDbConnected, verifyBearerToken, requireActiveUser, checkUserShutdown];
 
-// ----- 1. GET /api/evouchers (list, bridged) -----
+
 app.get("/api/evouchers", evUserChain, async (req, res) => {
   const E = xmlHelper.escapeXml;
   let filter = "";
@@ -2003,7 +1898,7 @@ app.get("/api/evouchers", evUserChain, async (req, res) => {
   res.status(200).json({ success: true, data: { vouchers: blocks.map(parseVoucher) } });
 });
 
-// ----- 2. GET /api/evouchers/my-vouchers (list purchases) — BEFORE /:id -----
+
 app.get("/api/evouchers/my-vouchers", evUserChain, async (req, res) => {
   let r;
   try { r = await evCall("/internal/evouchers/my-vouchers", evBuildXml("myEVouchersRequest", req, "")); } catch (e) { return evBridgeUnavailable(res); }
@@ -2012,7 +1907,7 @@ app.get("/api/evouchers/my-vouchers", evUserChain, async (req, res) => {
   res.status(200).json({ success: true, data: { purchases: blocks.map(parsePurchase) } });
 });
 
-// ----- 3. GET /api/evouchers/my-vouchers/:purchaseId (detail, IDOR preserved) -----
+
 app.get("/api/evouchers/my-vouchers/:purchaseId", evUserChain, async (req, res) => {
   const inner = `  <query><purchaseId>${xmlHelper.escapeXml(req.params.purchaseId)}</purchaseId></query>\n`;
   let r;
@@ -2022,7 +1917,7 @@ app.get("/api/evouchers/my-vouchers/:purchaseId", evUserChain, async (req, res) 
   res.status(200).json({ success: true, data: { purchase: parsePurchase(block) } });
 });
 
-// ----- 4. POST /api/evouchers/purchase (bridged) -----
+
 app.post("/api/evouchers/purchase", requireDbConnected, verifyBearerToken, requireActiveUser, checkUserShutdown, requireJsonBody, async (req, res) => {
   const { voucherId, promoCode } = req.body;
   if (typeof voucherId !== "string" || voucherId.trim() === "") {
@@ -2049,7 +1944,7 @@ app.post("/api/evouchers/purchase", requireDbConnected, verifyBearerToken, requi
   return evError(res, r);
 });
 
-// ----- 5. GET /api/evouchers/:id (get one, bridged) — LAST -----
+
 app.get("/api/evouchers/:id", evUserChain, async (req, res) => {
   const inner = `  <query><voucherId>${xmlHelper.escapeXml(req.params.id)}</voucherId></query>\n`;
   let r;
@@ -2059,7 +1954,7 @@ app.get("/api/evouchers/:id", evUserChain, async (req, res) => {
   res.status(200).json({ success: true, data: { voucher: parseVoucher(block) } });
 });
 
-// ----- Admin: direct via evoucherService -----
+
 app.get("/admin/evouchers", requireDbConnected, verifyAdmin, async (req, res) => {
   const result = await evoucherService.listAdminVouchers({ category: req.query.category });
   res.status(result.statusCode).json(result.body);
@@ -2081,10 +1976,6 @@ app.patch("/admin/evouchers/:id", requireDbConnected, verifyAdmin, requireJsonBo
   res.status(result.statusCode).json(result.body);
 });
 
-// ============================================
-//  11. GET /api/reports/monthly
-//  دايماً 500
-// ============================================
 app.get("/api/reports/monthly", verifyBearerToken, checkUserShutdown, async (req, res) => {
   res.status(500).json({
     success: false,
@@ -2099,9 +1990,6 @@ app.get("/api/reports/monthly", verifyBearerToken, checkUserShutdown, async (req
   });
 });
 
-// ============================================
-//  GLOBAL: Handle invalid JSON body
-// ============================================
 app.use((err, req, res, next) => {
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({
@@ -2115,9 +2003,6 @@ app.use((err, req, res, next) => {
   next(err);
 });
 
-// ============================================
-//  GLOBAL: Handle 404 - Route not found
-// ============================================
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -2178,9 +2063,6 @@ app.use((req, res) => {
   });
 });
 
-// ============================================
-//  START SERVER
-// ============================================
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`\n  Gateway API (Public - JSON)`);

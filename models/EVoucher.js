@@ -1,6 +1,3 @@
-// ============================================
-//  E-VOUCHER MODEL (catalog item)
-// ============================================
 
 const mongoose = require("mongoose");
 
@@ -13,8 +10,8 @@ const eVoucherSchema = new mongoose.Schema(
     price: { type: Number, required: true },
     currency: { type: String, default: "JOD" },
     stock: { type: Number, required: true, default: 0 },
-    isActive: { type: Boolean, default: true }, // admin enable/disable switch
-    imageUrl: { type: String, default: null }, // external URL only (no local files)
+    isActive: { type: Boolean, default: true },
+    imageUrl: { type: String, default: null },
   },
   { timestamps: true }
 );

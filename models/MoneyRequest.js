@@ -1,7 +1,3 @@
-// ============================================
-//  MONEY REQUEST MODEL - Mongoose Schema
-//  (جاهز للـ Phase 2 - Request Money)
-// ============================================
 
 const mongoose = require("mongoose");
 

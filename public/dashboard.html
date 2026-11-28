@@ -6,7 +6,7 @@
   <title>Digital Wallet — Dashboard</title>
   <script>try { document.documentElement.setAttribute("data-theme", localStorage.getItem("walletTheme") || "light"); } catch (e) { document.documentElement.setAttribute("data-theme", "light"); }</script>
   <script>
-    // Route guard — must have a real JWT session
+
     (function () {
       try { if (!sessionStorage.getItem("walletToken")) location.replace("/index.html"); }
       catch (e) { location.replace("/index.html"); }
@@ -25,7 +25,7 @@
     .bal-pill { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 8px 14px; font-weight: 700; font-size: 14px; box-shadow: var(--shadow); }
     .bal-pill span { color: var(--emerald-dark); }
 
-    /* Account dropdown */
+
     .account-menu { position: relative; }
     .account-trigger {
       cursor: pointer;
@@ -90,7 +90,7 @@
     .dd-item.danger svg { color: #e11d48; }
     .dd-item.danger:hover { background: rgba(225, 29, 72, .1); }
 
-    /* Theme switch inside dropdown */
+
     .switch {
       width: 38px;
       height: 22px;
@@ -146,7 +146,7 @@
     .stock-pill.out { background: rgba(100,116,139,.16); color: var(--muted); }
     .ev-pill { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: rgba(79,70,229,.14); color: var(--indigo); margin-left: 6px; }
 
-    /* modal */
+
     .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 70; padding: 16px; }
     .overlay.open { display: flex; }
     .modal { background: var(--card); border: 1px solid var(--border); border-radius: 20px; width: 100%; max-width: 440px; box-shadow: var(--shadow-lg); max-height: 92vh; overflow-y: auto; }
@@ -169,7 +169,7 @@
 </head>
 <body>
   <div class="app">
-    <!-- Header -->
+
     <div class="dash-header">
       <div class="brand">
         <span class="logo logo-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></span>
@@ -178,7 +178,7 @@
       <div class="header-right">
         <div class="bal-pill">Balance: <span id="hdr-balance">1,500.00</span> JOD</div>
 
-        <!-- Account Dropdown Trigger -->
+
         <div class="account-menu" id="account-menu">
           <button type="button" class="user-badge account-trigger" id="account-trigger" onclick="toggleAccountMenu(event)" aria-haspopup="true" aria-expanded="false">
             <span class="avatar" id="avatar">YG</span>
@@ -224,7 +224,7 @@
     </div>
 
     <div class="layout">
-      <!-- Sidebar (Core Money Navigation) -->
+
       <nav class="side">
         <button class="nav-item" data-nav="overview" onclick="navTo('overview')"></button>
         <button class="nav-item" data-nav="send" onclick="navTo('send')"></button>
@@ -233,7 +233,7 @@
       </nav>
 
       <main>
-        <!-- OVERVIEW -->
+
         <section id="v-overview" class="dash-view active">
           <div class="hero">
             <div>
@@ -258,7 +258,7 @@
           <div id="activity-list"></div>
         </section>
 
-        <!-- SEND -->
+
         <section id="v-send" class="dash-view">
           <h2 class="section-title">Send Money</h2>
           <div class="card" style="max-width:560px;margin:0 auto;padding:24px">
@@ -270,7 +270,7 @@
           </div>
         </section>
 
-        <!-- REQUEST -->
+
         <section id="v-request" class="dash-view">
           <h2 class="section-title">Request Money</h2>
           <div class="req-col">
@@ -292,7 +292,7 @@
           </div>
         </section>
 
-        <!-- E-VOUCHERS -->
+
         <section id="v-evouchers" class="dash-view">
           <h2 class="section-title">E-Vouchers</h2>
           <div class="subtabs">
@@ -321,7 +321,7 @@
           </div>
         </section>
 
-        <!-- PROFILE (Opened from Account Dropdown) -->
+
 <section id="v-profile" class="dash-view">
           <h2 class="section-title">My Profile</h2>
           <div class="card" style="max-width:560px;margin:0 auto;padding:24px">
@@ -339,14 +339,14 @@
     </div>
   </div>
 
-  <!-- Checkout modal -->
+
   <div class="overlay" id="checkout-overlay" onclick="if(event.target===this) closeCheckout()">
     <div class="modal">
       <div class="modal-head"><strong>Checkout</strong><button class="x-btn" onclick="closeCheckout()">&times;</button></div>
       <div class="modal-body" id="checkout-body"></div>
     </div>
   </div>
-  <!-- Receipt modal -->
+
   <div class="overlay" id="receipt-overlay" onclick="if(event.target===this) closeModal('receipt-overlay')">
     <div class="modal">
       <div class="modal-head"><strong>Purchase Receipt</strong><button class="x-btn" onclick="closeModal('receipt-overlay')">&times;</button></div>
@@ -365,7 +365,7 @@
     const shortDate = (iso) => { try { return new Date(iso).toISOString().slice(0, 10); } catch (e) { return ""; } };
     const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : "k-" + Date.now() + "-" + Math.random().toString(16).slice(2));
 
-    // ---- identity (seeded, replaced by live profile) ----
+
     let auth = { username: "", phone: "", name: "", email: "" };
     const cachedUser = WalletAPI.getUser();
     if (cachedUser) { auth.username = cachedUser.username || ""; auth.name = cachedUser.name || ""; }
@@ -389,8 +389,6 @@
       $("p-email").value = auth.email;
     }
 
-  
-    // ---- account dropdown + theme switch ----
     function toggleAccountMenu(e) {
       e.stopPropagation();
       const menu = $("account-menu");
@@ -435,10 +433,10 @@
       }
     });
 
-    // ---- live state (loaded from the API) ----
+
     const state = { balance: 0, transactions: [], incoming: [], sent: [], vouchers: [], myVouchers: [] };
 
-    // ---- nav ----
+
     const NAV = {
       overview: { label: "Overview", icon: '<path d="M3 12h4l3 8 4-16 3 8h4"/>' },
       send: { label: "Send Money", icon: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>' },
@@ -461,7 +459,7 @@
       window.scrollTo(0, 0);
     }
 
-    // ---- balance helpers ----
+
     function syncBalance() {
       const b = fmt(state.balance);
       $("hdr-balance").textContent = b; $("hero-balance").textContent = b; $("stat-balance").textContent = b;
@@ -476,7 +474,7 @@
       walletToast("Balance updated", "success");
     }
 
-    // ---- activity ----
+
     function renderActivity() {
       $("activity-list").innerHTML = state.transactions.map((t) => {
         const pos = t.sign === "+";
@@ -489,7 +487,7 @@
       }).join("") || '<div class="muted small">No activity yet.</div>';
     }
 
-    // ---- send ----
+
     let sending = false;
     async function doSend() {
       if (sending) return;
@@ -514,7 +512,7 @@
       navTo("overview");
     }
 
-    // ---- request ----
+
     function reqTab(t) {
       document.querySelectorAll("[data-rtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-rtab") === t));
       $("incoming-list").style.display = t === "incoming" ? "block" : "none";
@@ -575,7 +573,7 @@
       walletToast("Request sent", "success");
     }
 
-    // ---- e-vouchers ----
+
     const CATS = [["all", "All"], ["gaming", "Gaming"], ["app_stores", "App Stores"], ["streaming", "Streaming"]];
     const filter = { category: "all", product: "all", avail: "all" };
     function evTab(t) {
@@ -652,7 +650,7 @@
       else walletToast("Copy not available", "info");
     }
 
-    // ---- checkout + promo ----
+
     let checkout = { voucher: null, promo: null, idemKey: null };
     function parsePromo(code) {
       if (code === undefined || code === null) return { ok: true, promo: null };
@@ -667,7 +665,7 @@
     }
     function openCheckout(id) {
       const v = state.vouchers.find((x) => x.voucherId === id); if (!v || v.stock <= 0) return;
-      // fresh idempotency key each time the checkout is opened
+
       checkout = { voucher: v, promo: null, idemKey: uuid() };
       renderCheckout();
       $("checkout-overlay").classList.add("open");
@@ -700,7 +698,7 @@
       const res = parsePromo($("promo-input").value);
       if (res.error) { $("promo-err").textContent = res.error; return; }
       checkout.promo = res.promo;
-      // promo change alters the payload -> use a fresh idempotency key
+
       checkout.idemKey = uuid();
       renderCheckout();
       if (res.promo) walletToast("Promo applied", "success");
@@ -745,7 +743,7 @@
 
     function logout() { WalletAPI.clearSession(); location.href = "/index.html"; }
 
-    // ---- server -> UI mappers ----
+
     const TX_LABEL = { send: { in: "Received", out: "Sent" }, request_payment: { in: "Request paid", out: "Request payment" }, evoucher_purchase: "Digital voucher" };
     function mapTx(t) {
       const incoming = t.direction === "incoming";
@@ -770,7 +768,7 @@
       };
     }
 
-    // ---- loaders ----
+
     async function loadProfile() {
       const r = await api("/api/account/profile");
       if (!r.ok) return;
@@ -805,7 +803,7 @@
       if (r.ok) { state.myVouchers = ((r.body.data || {}).purchases || []).map(mapPurchase); syncBalance(); renderMyVouchers(); }
     }
 
-    // ---- init ----
+
     syncIdentityUI();
     syncThemeSwitch();
     renderNav();

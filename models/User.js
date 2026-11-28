@@ -1,6 +1,3 @@
-// ============================================
-//  USER MODEL - Mongoose Schema
-// ============================================
 
 const mongoose = require("mongoose");
 

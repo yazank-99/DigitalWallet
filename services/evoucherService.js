@@ -1,9 +1,3 @@
-// ============================================
-//  E-VOUCHER SERVICE — single source of truth
-//  Used by Port 4000 XML endpoints (Phase 9A) and Port 3000 admin (Phase 9B).
-//  Each fn returns { statusCode, body } where body is
-//  { success:true, data } or { success:false, error, message, details? }.
-// ============================================
 
 const crypto = require("crypto");
 const User = require("../models/User");
@@ -18,7 +12,7 @@ const err = (statusCode, error, message, details) => ({
   body: details ? { success: false, error, message, details } : { success: false, error, message },
 });
 
-// ---- masked user view ----
+
 function formatUserVoucher(v) {
   const masked = !v.isActive || v.stock <= 0;
   return {
@@ -35,7 +29,7 @@ function formatUserVoucher(v) {
   };
 }
 
-// ---- admin view (real values) ----
+
 function formatAdminVoucher(v) {
   return {
     voucherId: v.voucherId,
@@ -53,7 +47,7 @@ function formatAdminVoucher(v) {
   };
 }
 
-// ---- image URL validation (external http(s) URLs only) ----
+
 function validateImageUrl(imageUrl) {
   if (imageUrl === undefined || imageUrl === null) return { value: null };
   if (typeof imageUrl !== "string") return { error: err(400, "VALIDATION_ERROR", "imageUrl must be a valid http(s) URL") };
@@ -74,7 +68,7 @@ function escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// ---- promo resolution (promo code only, no fees) ----
+
 function resolvePromo(promoCode, price) {
   if (promoCode === undefined || promoCode === null) {
     return { ok: true, promoCode: null, discountPercent: 0, discountAmount: 0, finalPrice: round2(price) };
@@ -102,7 +96,7 @@ function resolvePromo(promoCode, price) {
   return { ok: true, promoCode: "SUPPORT" + percent, discountPercent: percent, discountAmount, finalPrice };
 }
 
-// ---- list (user, masked) ----
+
 async function listVouchers(filter) {
   filter = filter || {};
   const and = [];
@@ -122,7 +116,7 @@ async function listVouchers(filter) {
   return { statusCode: 200, body: { success: true, data: { vouchers: docs.map(formatUserVoucher) } } };
 }
 
-// ---- get one (user, masked) ----
+
 async function getVoucher(voucherId) {
   const v = await EVoucher.findOne({ voucherId });
   if (!v) return err(404, "VOUCHER_NOT_FOUND", "E-voucher not found");
@@ -148,7 +142,7 @@ function genSerial() {
   return "SN-2026-" + crypto.randomBytes(4).toString("hex").toUpperCase();
 }
 
-// ---- purchase (buys exactly 1) ----
+
 async function purchaseVoucher({ senderUser, voucherId, promoCode, idempotencyKey }) {
   const idemErr = validateIdempotencyKey(idempotencyKey);
   if (idemErr) return { statusCode: idemErr.status, body: idemErr.body };
@@ -164,7 +158,7 @@ async function purchaseVoucher({ senderUser, voucherId, promoCode, idempotencyKe
     .update(JSON.stringify({ voucherId, promoCode: promo.promoCode || null }))
     .digest("hex");
 
-  // idempotency replay / conflict
+
   if (idempotencyKey) {
     const existing = await EVoucherPurchase.findOne({ userId: senderUser._id, idempotencyKey });
     if (existing) {
@@ -179,22 +173,22 @@ async function purchaseVoucher({ senderUser, voucherId, promoCode, idempotencyKe
     }
   }
 
-  // stock / disabled masking
+
   if (!voucher.isActive || voucher.stock <= 0) {
     return err(409, "OUT_OF_STOCK", "This e-voucher is currently out of stock");
   }
 
-  // daily limits (count this purchase against finalPrice)
+
   const dailyErr = await checkDailyLimits(senderUser, promo.finalPrice);
   if (dailyErr) return { statusCode: dailyErr.status, body: dailyErr.body };
 
-  // balance check
+
   const balanceBefore = round2(senderUser.balance);
   if (balanceBefore < promo.finalPrice) {
     return err(400, "INSUFFICIENT_BALANCE", "Insufficient balance", { required: promo.finalPrice, available: balanceBefore });
   }
 
-  // --- execute with rollback ---
+
   const debited = await User.findOneAndUpdate(
     { _id: senderUser._id, status: "active", balance: { $gte: promo.finalPrice } },
     { $inc: { balance: -promo.finalPrice } },
@@ -260,7 +254,7 @@ async function purchaseVoucher({ senderUser, voucherId, promoCode, idempotencyKe
 
     return { statusCode: 201, body: { success: true, idempotentReplay: false, data: purchaseData(purchaseDoc, balanceBefore, balanceAfter) } };
   } catch (e) {
-    // rollback balance + stock
+
     await User.findByIdAndUpdate(senderUser._id, { $inc: { balance: promo.finalPrice } });
     await EVoucher.findOneAndUpdate({ voucherId }, { $inc: { stock: 1 } });
     return err(500, "PURCHASE_FAILED", "Could not complete the purchase; your balance was not charged");
@@ -291,7 +285,7 @@ function purchaseData(p, balanceBefore, balanceAfter) {
   };
 }
 
-// ---- my vouchers ----
+
 async function listUserPurchases(userId) {
   const docs = await EVoucherPurchase.find({ userId }).sort({ createdAt: -1 });
   return { statusCode: 200, body: { success: true, data: { purchases: docs.map((p) => purchaseData(p)) } } };
@@ -308,9 +302,6 @@ async function getUserPurchase(userId, purchaseId) {
   };
 }
 
-// ============================================
-//  ADMIN helpers (used by Phase 9B)
-// ============================================
 function validatePrice(price) {
   if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) {
     return err(400, "VALIDATION_ERROR", "'price' must be a positive number");
@@ -354,7 +345,7 @@ async function updateVoucherStock(voucherId, stock) {
   return { statusCode: 200, body: { success: true, data: formatAdminVoucher(v) } };
 }
 
-// Accepts { stock } (absolute) OR { add } (delta; result must be >= 0)
+
 async function changeStock(voucherId, { stock, add }) {
   const v = await EVoucher.findOne({ voucherId });
   if (!v) return err(404, "VOUCHER_NOT_FOUND", "E-voucher not found");

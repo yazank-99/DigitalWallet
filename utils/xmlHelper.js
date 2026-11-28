@@ -1,6 +1,3 @@
-// ============================================
-//  XML HELPER - lightweight, dependency-free helpers for the XML bridge
-// ============================================
 
 function escapeXml(value) {
   if (value === undefined || value === null) return "";
@@ -20,10 +17,10 @@ function unescapeXml(value) {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&"); // decode &amp; LAST
+    .replace(/&amp;/g, "&");
 }
 
-// Return the inner XML of <sectionName>...</sectionName>, or null.
+
 function extractSection(xml, sectionName) {
   if (!xml) return null;
   const re = new RegExp(`<${sectionName}>([\\s\\S]*?)</${sectionName}>`, "i");
@@ -31,9 +28,6 @@ function extractSection(xml, sectionName) {
   return m ? m[1] : null;
 }
 
-// Return the inner text of <tagName>...</tagName> within the given string, or null.
-// Callers pass a scoped section string so e.g. <auth><username> and
-// <actor><username> never collide.
 function extractTag(xml, tagName) {
   if (!xml) return null;
   const re = new RegExp(`<${tagName}>([\\s\\S]*?)</${tagName}>`, "i");
@@ -41,8 +35,6 @@ function extractTag(xml, tagName) {
   return m ? m[1].trim() : null;
 }
 
-// Basic well-formedness: non-empty, has a matching root open/close in order, and
-// rejects unescaped raw '&' / stray '<' inside text content.
 function isWellFormedBasicXml(xml, rootTag) {
   if (!xml || typeof xml !== "string") return false;
   const t = xml.trim();
@@ -50,18 +42,15 @@ function isWellFormedBasicXml(xml, rootTag) {
   const openIdx = t.indexOf(`<${rootTag}`);
   const closeIdx = t.indexOf(`</${rootTag}>`);
   if (openIdx === -1 || closeIdx === -1 || openIdx >= closeIdx) return false;
-  // Reject a raw '&' that is not the start of a valid entity (so "A & B" fails
-  // but "A &amp; B", "&lt;", "&#39;", "&#x27;" all pass).
+
+
   if (/&(?!(amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;))/.test(t)) return false;
-  // Reject a stray '<' not starting a tag / prolog / comment (so "A < B" fails
-  // but every real tag, "</tag>", "<?xml ...?>", "<!-- -->" pass).
+
+
   if (/<(?![a-zA-Z\/?!])/.test(t)) return false;
   return true;
 }
 
-// Build an <error> XML document. `details` (object) carries extra fields; it is
-// also emitted as a JSON blob (<detailsJson>) so the JSON bridge can reconstruct
-// the exact original error body losslessly.
 function buildErrorXml({ code, message, details, dbConnectedBit, dbDisconnectedBit, scope }) {
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<error>\n';
   xml += `  <code>${escapeXml(code)}</code>\n`;
@@ -76,8 +65,6 @@ function buildErrorXml({ code, message, details, dbConnectedBit, dbDisconnectedB
   return xml;
 }
 
-// Build a <sendMoneyResponse> XML document from a success body
-// ({ success, message, idempotentReplay?, data }).
 function buildSendMoneyResponseXml(resultBody) {
   const d = resultBody.data || {};
   const timestamp = d.timestamp ? new Date(d.timestamp).toISOString() : "";
@@ -101,7 +88,7 @@ function buildSendMoneyResponseXml(resultBody) {
   return xml;
 }
 
-// Optional tag: omit entirely when value is null/undefined.
+
 function optTag(indent, name, value) {
   if (value === null || value === undefined) return "";
   return `${indent}<${name}>${escapeXml(value)}</${name}>\n`;
@@ -199,7 +186,7 @@ function buildHistoryResponseXml(d) {
   return xml;
 }
 
-// ---- E-Voucher builders ----
+
 function voucherEl(indent, v) {
   let x = `${indent}<voucher>\n`;
   x += `${indent}  <voucherId>${escapeXml(v.voucherId)}</voucherId>\n`;

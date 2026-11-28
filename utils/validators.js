@@ -1,11 +1,3 @@
-// ============================================
-//  SHARED VALIDATORS & MIDDLEWARES
-//  قابلة لإعادة الاستخدام في Send (Phase 1) و Request (Phase 2)
-//
-//  النمط: كل دالة تحقق ترجع إما null (نجاح) أو كائن خطأ
-//  { status, body } ليستخدمه الـ handler:
-//    const err = validateX(...); if (err) return res.status(err.status).json(err.body);
-// ============================================
 
 const crypto = require("crypto");
 const User = require("../models/User");
@@ -23,10 +15,6 @@ const {
   round2,
 } = require("../config/financialRules");
 
-// ============================================
-//  MIDDLEWARE: requireActiveUser
-//  يعمل بعد verifyBearerToken - يعيد جلب المستخدم دائماً من MongoDB
-// ============================================
 async function requireActiveUser(req, res, next) {
   const user = await User.findById(req.user.userId);
 
@@ -50,11 +38,8 @@ async function requireActiveUser(req, res, next) {
   next();
 }
 
-// ============================================
-//  Amount Validator (exact order)
-// ============================================
 function validateAmount(amount) {
-  // 1. Missing / undefined / null
+
   if (amount === undefined || amount === null) {
     return {
       status: 400,
@@ -68,7 +53,7 @@ function validateAmount(amount) {
     };
   }
 
-  // 2. Not a finite number (rejects strings, booleans, objects, arrays, NaN, Infinity)
+
   if (typeof amount !== "number" || !Number.isFinite(amount)) {
     return {
       status: 400,
@@ -83,7 +68,7 @@ function validateAmount(amount) {
     };
   }
 
-  // 3. amount <= 0
+
   if (amount <= 0) {
     return {
       status: 400,
@@ -96,7 +81,7 @@ function validateAmount(amount) {
     };
   }
 
-  // 4. amount < MIN_AMOUNT
+
   if (amount < MIN_AMOUNT) {
     return {
       status: 400,
@@ -110,7 +95,7 @@ function validateAmount(amount) {
     };
   }
 
-  // 5. More than 2 decimal places (string-based check, no float math)
+
   const parts = amount.toString().split(".");
   const decimalsOk = parts.length < 2 || parts[1].length <= MAX_DECIMALS;
   if (!decimalsOk) {
@@ -126,7 +111,7 @@ function validateAmount(amount) {
     };
   }
 
-  // 6. amount > MAX_AMOUNT
+
   if (amount > MAX_AMOUNT) {
     return {
       status: 400,
@@ -143,10 +128,6 @@ function validateAmount(amount) {
   return null;
 }
 
-// ============================================
-//  Target value validator (type / non-empty)
-//  يرجع { error } أو { value: trimmed }
-// ============================================
 function validateTargetValue(value, field) {
   if (value === undefined || value === null) {
     return {
@@ -194,13 +175,8 @@ function validateTargetValue(value, field) {
   return { value: trimmed };
 }
 
-// ============================================
-//  Target user lookup (by username OR phone)
-//  يرجع { error } أو { user }
-//  opts: { field, notFoundError, selfError, selfMessage, deactivatedError }
-// ============================================
 async function lookupTarget(trimmedValue, actor, opts) {
-  // phone regex first; otherwise username
+
   const query = /^07\d{8}$/.test(trimmedValue)
     ? { phone: trimmedValue }
     : { username: trimmedValue };
@@ -249,12 +225,9 @@ async function lookupTarget(trimmedValue, actor, opts) {
   return { user: target };
 }
 
-// ============================================
-//  Optional note / reference validators
-// ============================================
 function validateOptionalText(value, field, maxLength, tooLongError, badCharsError) {
   if (value === undefined || value === null) {
-    return null; // optional
+    return null;
   }
 
   if (typeof value !== "string") {
@@ -281,8 +254,6 @@ function validateOptionalText(value, field, maxLength, tooLongError, badCharsErr
     };
   }
 
-  // Note: '<' / '>' are allowed — the XML bridge (Phase 7A) escapes them safely
-  // via utils/xmlHelper, and they are stored as plain text in MongoDB.
   void badCharsError;
 
   return null;
@@ -308,9 +279,6 @@ function validateReference(reference) {
   );
 }
 
-// ============================================
-//  Daily Limits Validator (reusable Phase 1 & 2)
-// ============================================
 async function checkDailyLimits(user, amount) {
   const startOfUtcDay = new Date();
   startOfUtcDay.setUTCHours(0, 0, 0, 0);
@@ -357,12 +325,9 @@ async function checkDailyLimits(user, amount) {
   return null;
 }
 
-// ============================================
-//  Idempotency helpers
-// ============================================
 function validateIdempotencyKey(key) {
   if (key === undefined) {
-    return null; // optional header
+    return null;
   }
 
   if (typeof key !== "string" || key.trim() === "" || key.length > 100) {
