@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Wallet — Dashboard</title>
+  <script>try { document.documentElement.setAttribute("data-theme", localStorage.getItem("walletTheme") || "light"); } catch (e) { document.documentElement.setAttribute("data-theme", "light"); }</script>
+  <script>
+    // Route guard — must have a real JWT session
+    (function () {
+      try { if (!sessionStorage.getItem("walletToken")) location.replace("/index.html"); }
+      catch (e) { location.replace("/index.html"); }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/wallet-theme.css" />
+  <style>
+    button:focus:not(:focus-visible) { outline: none; }
+    button:focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; }
+.input[readonly] { background: var(--bg-2); color: var(--text); cursor: default; opacity: .85; }
+    .app { max-width: 1200px; margin: 0 auto; padding: 24px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
+    .header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .bal-pill { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 8px 14px; font-weight: 700; font-size: 14px; box-shadow: var(--shadow); }
+    .bal-pill span { color: var(--emerald-dark); }
+
+    /* Account dropdown */
+    .account-menu { position: relative; }
+    .account-trigger {
+      cursor: pointer;
+      font: inherit;
+      color: var(--text);
+      text-align: left;
+      transition: border-color .2s, box-shadow .2s;
+      padding-right: 12px;
+    }
+    .account-trigger:hover { border-color: var(--emerald); box-shadow: var(--shadow); }
+    .account-trigger .ub-text { display: flex; flex-direction: column; line-height: 1.2; }
+    .account-trigger .chev { width: 16px; height: 16px; color: var(--muted); transition: transform .2s; margin-left: 4px; flex-shrink: 0; }
+    .account-menu.open .account-trigger .chev { transform: rotate(180deg); }
+
+    .account-dropdown {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 260px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      padding: 8px;
+      z-index: 60;
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .account-menu.open .account-dropdown {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+    .dd-head { padding: 10px 12px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+    .dd-name { font-weight: 700; font-size: 14px; color: var(--text); }
+    .dd-email { font-size: 12.5px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+    .dd-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: none;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      transition: background .15s;
+    }
+    .dd-item:hover { background: var(--bg-2); }
+    .dd-left { display: flex; align-items: center; gap: 10px; }
+    .dd-left svg { width: 18px; height: 18px; color: var(--muted); flex-shrink: 0; }
+    .dd-divider { height: 1px; background: var(--border); margin: 6px 4px; }
+    .dd-item.danger { color: #e11d48; }
+    .dd-item.danger svg { color: #e11d48; }
+    .dd-item.danger:hover { background: rgba(225, 29, 72, .1); }
+
+    /* Theme switch inside dropdown */
+    .switch {
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--border);
+      position: relative;
+      transition: background .2s;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,.25);
+      transition: transform .2s;
+    }
+    .switch.on { background: var(--emerald); }
+    .switch.on::after { transform: translateX(16px); }
+
+    .layout { display: grid; grid-template-columns: 230px 1fr; gap: 24px; align-items: start; }
+    .side { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 10px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; position: sticky; top: 24px; }
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+    .stat .v { font-size: 24px; font-weight: 800; margin-top: 4px; }
+    .subtabs { display: inline-flex; gap: 4px; background: var(--bg-2); padding: 4px; border-radius: 12px; margin-bottom: 18px; }
+    .subtab { border: none; background: none; cursor: pointer; padding: 8px 16px; border-radius: 9px; font-weight: 600; font-size: 14px; color: var(--muted); }
+    .subtab.active { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+    .filter-bar { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); margin-bottom: 18px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .fpill { border: 1px solid var(--border); background: var(--bg-2); color: var(--muted); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s; }
+    .fpill:hover { color: var(--text); }
+    .fpill.active { background: var(--emerald); color: #fff; border-color: var(--emerald); }
+    .voucher-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+    .vcard { background: var(--card); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); display: flex; flex-direction: column; transition: transform .2s, box-shadow .2s; }
+    .vcard:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+    .vbanner { height: 92px; display: flex; align-items: center; justify-content: center; }
+    .vlogo { height: 58px; width: 58px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,.12); overflow: hidden; }
+    .vlogo img { height: 36px; width: 36px; object-fit: contain; }
+    .vlogo .mono { font-weight: 800; color: var(--indigo); font-size: 18px; }
+    .vbody { padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .vmeta { display: flex; gap: 6px; }
+    .micro { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 2px 8px; border-radius: 6px; background: var(--bg-2); color: var(--muted); }
+    .vname { font-weight: 700; font-size: 15px; line-height: 1.3; }
+    .vprice { font-size: 20px; font-weight: 800; }
+    .vprice small { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .stock-pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; width: fit-content; }
+    .stock-pill.in { background: rgba(16,185,129,.14); color: var(--emerald-dark); }
+    .stock-pill.out { background: rgba(100,116,139,.16); color: var(--muted); }
+    .ev-pill { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: rgba(79,70,229,.14); color: var(--indigo); margin-left: 6px; }
+
+    /* modal */
+    .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 70; padding: 16px; }
+    .overlay.open { display: flex; }
+    .modal { background: var(--card); border: 1px solid var(--border); border-radius: 20px; width: 100%; max-width: 440px; box-shadow: var(--shadow-lg); max-height: 92vh; overflow-y: auto; }
+    .modal-head { padding: 18px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .modal-body { padding: 20px; }
+    .x-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 22px; line-height: 1; }
+    .sum-row { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; }
+    .sum-total { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 10px; font-weight: 800; font-size: 17px; }
+    .applied-tag { display: inline-flex; align-items: center; gap: 8px; background: rgba(16,185,129,.14); color: var(--emerald-dark); font-weight: 600; font-size: 13px; padding: 5px 10px; border-radius: 8px; }
+    .pin-box { font-family: ui-monospace, monospace; font-size: 18px; font-weight: 700; letter-spacing: .04em; background: var(--bg-2); border: 1px dashed var(--border); border-radius: 12px; padding: 14px; text-align: center; }
+    .req-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .side { flex-direction: row; overflow-x: auto; position: static; }
+      .nav-item { white-space: nowrap; }
+      .stat-grid { grid-template-columns: 1fr; }
+      .req-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <div class="dash-header">
+      <div class="brand">
+        <span class="logo logo-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></span>
+        Digital Wallet
+      </div>
+      <div class="header-right">
+        <div class="bal-pill">Balance: <span id="hdr-balance">1,500.00</span> JOD</div>
+
+        <!-- Account Dropdown Trigger -->
+        <div class="account-menu" id="account-menu">
+          <button type="button" class="user-badge account-trigger" id="account-trigger" onclick="toggleAccountMenu(event)" aria-haspopup="true" aria-expanded="false">
+            <span class="avatar" id="avatar">YG</span>
+            <span class="ub-text">
+              <span id="hdr-user" style="font-weight:700;font-size:13.5px">@yazan</span>
+              <span class="muted xsmall" id="hdr-email">yazan@email.com</span>
+            </span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+
+          <div class="account-dropdown" id="account-dropdown" role="menu">
+            <div class="dd-head">
+              <div class="dd-name" id="dd-name">Yazan Ghethan</div>
+              <div class="dd-email" id="dd-email">yazan@email.com</div>
+            </div>
+
+            <button type="button" class="dd-item" role="menuitem" onclick="openProfileFromMenu()">
+              <span class="dd-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+                My Profile
+              </span>
+            </button>
+
+            <button type="button" class="dd-item" role="menuitem" onclick="toggleThemeFromMenu(event)">
+              <span class="dd-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                Dark Mode
+              </span>
+              <span class="switch" id="theme-switch" aria-hidden="true"></span>
+            </button>
+
+            <div class="dd-divider"></div>
+
+            <button type="button" class="dd-item danger" role="menuitem" onclick="logout()">
+              <span class="dd-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                Logout
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="layout">
+      <!-- Sidebar (Core Money Navigation) -->
+      <nav class="side">
+        <button class="nav-item" data-nav="overview" onclick="navTo('overview')"></button>
+        <button class="nav-item" data-nav="send" onclick="navTo('send')"></button>
+        <button class="nav-item" data-nav="request" onclick="navTo('request')"></button>
+        <button class="nav-item" data-nav="evouchers" onclick="navTo('evouchers')"></button>
+      </nav>
+
+      <main>
+        <!-- OVERVIEW -->
+        <section id="v-overview" class="dash-view active">
+          <div class="hero">
+            <div>
+              <div style="opacity:.9;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px">Available Balance
+                <button onclick="refreshBalance()" title="Refresh" style="background:none;border:none;color:#fff;cursor:pointer;opacity:.9"><svg id="refresh-icon" style="height:16px;width:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+              </div>
+              <div class="bal"><span id="hero-balance">1,500.00</span> <small>JOD</small></div>
+              <div style="opacity:.85;font-size:13px;margin-top:2px">Wallet status: Active</div>
+            </div>
+            <div class="hero-actions">
+              <button class="hero-btn" onclick="navTo('send')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>Send Money</button>
+              <button class="hero-btn" onclick="navTo('request')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Request Money</button>
+              <button class="hero-btn" onclick="navTo('evouchers')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3v4M8 3v4M2 11h20"/></svg>E-Vouchers</button>
+            </div>
+          </div>
+          <div class="stat-grid">
+            <div class="stat"><div class="muted small">Balance</div><div class="v"><span id="stat-balance">1,500.00</span> <span style="font-size:14px;color:var(--muted)">JOD</span></div></div>
+            <div class="stat"><div class="muted small">Recent Transfers</div><div class="v" id="stat-transfers">0</div></div>
+            <div class="stat"><div class="muted small">Purchased Vouchers</div><div class="v" id="stat-vouchers">0</div></div>
+          </div>
+          <h2 class="section-title">Recent Activity</h2>
+          <div id="activity-list"></div>
+        </section>
+
+        <!-- SEND -->
+        <section id="v-send" class="dash-view">
+          <h2 class="section-title">Send Money</h2>
+          <div class="card" style="max-width:560px;margin:0 auto;padding:24px">
+            <div class="field"><label class="label">Recipient (Username or Phone)</label><input id="s-to" class="input" placeholder="ahmad or 0797654321" /></div>
+            <div class="field"><label class="label">Amount (JOD)</label><input id="s-amt" class="input" type="number" step="0.01" placeholder="50.00" /></div>
+            <div class="field"><label class="label">Note (optional)</label><input id="s-note" class="input" placeholder="Lunch" /></div>
+            <div class="field"><label class="label">Reference (optional)</label><input id="s-ref" class="input" placeholder="INV-101" /></div>
+            <button class="btn btn-emerald btn-block" onclick="doSend()">Send Money</button>
+          </div>
+        </section>
+
+        <!-- REQUEST -->
+        <section id="v-request" class="dash-view">
+          <h2 class="section-title">Request Money</h2>
+          <div class="req-col">
+            <div class="card" style="padding:20px;height:fit-content">
+              <h3 style="font-weight:700;margin-bottom:12px">Create Request</h3>
+              <div class="field"><label class="label">Request From (Username or Phone)</label><input id="r-from" class="input" placeholder="ahmad" /></div>
+              <div class="field"><label class="label">Amount (JOD)</label><input id="r-amt" class="input" type="number" step="0.01" placeholder="50.00" /></div>
+              <div class="field"><label class="label">Note (optional)</label><input id="r-note" class="input" placeholder="Rent" /></div>
+              <button class="btn btn-indigo btn-block" onclick="doRequest()">Send Request</button>
+            </div>
+            <div>
+              <div class="subtabs">
+                <button class="subtab active" data-rtab="incoming" onclick="reqTab('incoming')">Incoming</button>
+                <button class="subtab" data-rtab="sent" onclick="reqTab('sent')">Sent</button>
+              </div>
+              <div id="incoming-list"></div>
+              <div id="sent-list" style="display:none"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- E-VOUCHERS -->
+        <section id="v-evouchers" class="dash-view">
+          <h2 class="section-title">E-Vouchers</h2>
+          <div class="subtabs">
+            <button class="subtab active" data-etab="store" onclick="evTab('store')">Store Catalog</button>
+            <button class="subtab" data-etab="mine" onclick="evTab('mine')">My Vouchers <span id="mine-count" class="ev-pill">0</span></button>
+          </div>
+
+          <div id="ev-store">
+            <div class="filter-bar">
+              <div class="pill-row" id="cat-pills"></div>
+              <div class="pill-row" id="prod-pills"></div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap">
+                <input id="ev-search" class="input" style="flex:1;min-width:180px" placeholder="Search vouchers..." oninput="renderStore()" />
+                <select id="ev-avail" class="input" style="max-width:170px" onchange="renderStore()">
+                  <option value="all">All availability</option>
+                  <option value="in_stock">In Stock</option>
+                  <option value="out_of_stock">Out of Stock</option>
+                </select>
+              </div>
+            </div>
+            <div class="voucher-grid" id="voucher-grid"></div>
+          </div>
+
+          <div id="ev-mine" style="display:none">
+            <div class="voucher-grid" id="my-voucher-grid"></div>
+          </div>
+        </section>
+
+        <!-- PROFILE (Opened from Account Dropdown) -->
+<section id="v-profile" class="dash-view">
+          <h2 class="section-title">My Profile</h2>
+          <div class="card" style="max-width:560px;margin:0 auto;padding:24px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+              <span style="font-weight:700;font-size:15px">Account Information</span>
+              <span class="micro">Read Only</span>
+            </div>
+            <div class="field"><label class="label">Full Name</label><input id="p-name" class="input" value="Yazan Ghethan" readonly /></div>
+            <div class="field"><label class="label">Username</label><input id="p-user" class="input" value="yazan" readonly /></div>
+            <div class="field"><label class="label">Phone</label><input id="p-phone" class="input" value="0791234567" readonly /></div>
+            <div class="field" style="margin-bottom:0"><label class="label">Email</label><input id="p-email" class="input" value="yazan@email.com" readonly /></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Checkout modal -->
+  <div class="overlay" id="checkout-overlay" onclick="if(event.target===this) closeCheckout()">
+    <div class="modal">
+      <div class="modal-head"><strong>Checkout</strong><button class="x-btn" onclick="closeCheckout()">&times;</button></div>
+      <div class="modal-body" id="checkout-body"></div>
+    </div>
+  </div>
+  <!-- Receipt modal -->
+  <div class="overlay" id="receipt-overlay" onclick="if(event.target===this) closeModal('receipt-overlay')">
+    <div class="modal">
+      <div class="modal-head"><strong>Purchase Receipt</strong><button class="x-btn" onclick="closeModal('receipt-overlay')">&times;</button></div>
+      <div class="modal-body" id="receipt-body"></div>
+    </div>
+  </div>
+
+  <script src="/wallet-theme.js"></script>
+  <script src="/wallet-api.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const fmt = (n) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const api = (path, authMode, body, method, headers) =>
+      WalletAPI.apiRequest(path, { method: method || (body ? "POST" : "GET"), authMode: authMode || "bearer", body, headers });
+    const fmtDate = (iso) => { try { return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
+    const shortDate = (iso) => { try { return new Date(iso).toISOString().slice(0, 10); } catch (e) { return ""; } };
+    const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : "k-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+
+    // ---- identity (seeded, replaced by live profile) ----
+    let auth = { username: "", phone: "", name: "", email: "" };
+    const cachedUser = WalletAPI.getUser();
+    if (cachedUser) { auth.username = cachedUser.username || ""; auth.name = cachedUser.name || ""; }
+
+    function syncIdentityUI() {
+      const initials = (auth.name || auth.username)
+        .trim()
+        .split(/\s+/)
+        .map((w) => w[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase() || "DW";
+      $("hdr-user").textContent = "@" + auth.username;
+      $("hdr-email").textContent = auth.email;
+      $("dd-name").textContent = auth.name;
+      $("dd-email").textContent = auth.email;
+      $("avatar").textContent = initials;
+      $("p-name").value = auth.name;
+      $("p-user").value = auth.username;
+      $("p-phone").value = auth.phone;
+      $("p-email").value = auth.email;
+    }
+
+  
+    // ---- account dropdown + theme switch ----
+    function toggleAccountMenu(e) {
+      e.stopPropagation();
+      const menu = $("account-menu");
+      const open = menu.classList.toggle("open");
+      $("account-trigger").setAttribute("aria-expanded", String(open));
+    }
+    function closeAccountMenu() {
+      const menu = $("account-menu");
+      if (menu.classList.contains("open")) {
+        menu.classList.remove("open");
+        $("account-trigger").setAttribute("aria-expanded", "false");
+      }
+    }
+    function openProfileFromMenu() {
+      closeAccountMenu();
+      navTo("profile");
+    }
+    function syncThemeSwitch() {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      $("theme-switch").classList.toggle("on", isDark);
+    }
+    function toggleThemeFromMenu(e) {
+      e.stopPropagation();
+      if (typeof toggleTheme === "function") {
+        toggleTheme();
+      } else {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("walletTheme", next); } catch (err) {}
+      }
+      syncThemeSwitch();
+    }
+    document.addEventListener("click", (e) => {
+      const menu = $("account-menu");
+      if (menu && !menu.contains(e.target)) closeAccountMenu();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeAccountMenu();
+        closeCheckout();
+        closeModal("receipt-overlay");
+      }
+    });
+
+    // ---- live state (loaded from the API) ----
+    const state = { balance: 0, transactions: [], incoming: [], sent: [], vouchers: [], myVouchers: [] };
+
+    // ---- nav ----
+    const NAV = {
+      overview: { label: "Overview", icon: '<path d="M3 12h4l3 8 4-16 3 8h4"/>' },
+      send: { label: "Send Money", icon: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>' },
+      request: { label: "Request Money", icon: '<path d="M12 5v14M5 12h14"/>' },
+      evouchers: { label: "E-Vouchers", icon: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3v4M8 3v4M2 11h20"/>' },
+    };
+    function renderNav() {
+      document.querySelectorAll("[data-nav]").forEach((b) => {
+        const k = b.getAttribute("data-nav");
+        b.className = "nav-item" + (state.view === k ? " active" : "");
+        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + NAV[k].icon + "</svg>" + NAV[k].label;
+      });
+    }
+    state.view = "overview";
+    function navTo(v) {
+      state.view = v;
+      document.querySelectorAll(".dash-view").forEach((s) => s.classList.remove("active"));
+      $("v-" + v).classList.add("active");
+      renderNav();
+      window.scrollTo(0, 0);
+    }
+
+    // ---- balance helpers ----
+    function syncBalance() {
+      const b = fmt(state.balance);
+      $("hdr-balance").textContent = b; $("hero-balance").textContent = b; $("stat-balance").textContent = b;
+      $("stat-transfers").textContent = state.transactions.filter((t) => t.kind !== "ev").length;
+      $("stat-vouchers").textContent = state.myVouchers.length;
+      $("mine-count").textContent = state.myVouchers.length;
+    }
+    async function refreshBalance() {
+      const ic = $("refresh-icon"); ic.classList.add("spin");
+      await Promise.all([loadBalance(), loadTransactions()]);
+      ic.classList.remove("spin");
+      walletToast("Balance updated", "success");
+    }
+
+    // ---- activity ----
+    function renderActivity() {
+      $("activity-list").innerHTML = state.transactions.map((t) => {
+        const pos = t.sign === "+";
+        const cls = pos ? "in" : "out";
+        const arrow = pos ? '<path d="M12 19V5M5 12l7-7 7 7"/>' : '<path d="M12 5v14M5 12l7 7 7-7"/>';
+        const evBadge = t.kind === "ev" ? '<span class="ev-pill">E-Voucher</span>' : "";
+        return `<div class="tx"><div class="tx-icon ${cls}"><svg style="height:20px;width:20px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${arrow}</svg></div>
+          <div class="grow"><div style="font-weight:600">${t.title}${evBadge}</div><div class="muted small">${t.sub} • ${t.date}</div></div>
+          <div style="text-align:right"><div class="tx-amt ${cls}">${t.sign}${fmt(t.amount)}</div><div class="muted xsmall">JOD</div></div></div>`;
+      }).join("") || '<div class="muted small">No activity yet.</div>';
+    }
+
+    // ---- send ----
+    let sending = false;
+    async function doSend() {
+      if (sending) return;
+      const to = $("s-to").value.trim();
+      const amtStr = $("s-amt").value.trim();
+      const amt = Number(amtStr);
+      if (!to) { walletToast("Enter a recipient", "error"); return; }
+      if (!(amt > 0)) { walletToast("Enter a valid amount", "error"); return; }
+      const dec = amtStr.split(".")[1];
+      if (dec && dec.length > 2) { walletToast("Max 2 decimal places", "error"); return; }
+      const btn = $("v-send").querySelector("button.btn-emerald");
+      sending = true; WalletAPI.busy(btn, true, "Sending...");
+      const body = { to: to, amount: amt };
+      const note = $("s-note").value.trim(); if (note) body.note = note;
+      const ref = $("s-ref").value.trim(); if (ref) body.reference = ref;
+      const res = await api("/api/money/send", "bearer", body, "POST", { "Idempotency-Key": uuid() });
+      sending = false; WalletAPI.busy(btn, false);
+      if (!res.ok) { walletToast(WalletAPI.message(res, "Could not send money"), "error"); return; }
+      ["s-to", "s-amt", "s-note", "s-ref"].forEach((i) => ($(i).value = ""));
+      await Promise.all([loadBalance(), loadTransactions()]);
+      walletToast("Sent " + fmt(amt) + " JOD", "success");
+      navTo("overview");
+    }
+
+    // ---- request ----
+    function reqTab(t) {
+      document.querySelectorAll("[data-rtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-rtab") === t));
+      $("incoming-list").style.display = t === "incoming" ? "block" : "none";
+      $("sent-list").style.display = t === "sent" ? "block" : "none";
+    }
+    function renderRequests() {
+      $("incoming-list").innerHTML = state.incoming.length ? state.incoming.map((r) => `
+        <div class="req-row"><div style="display:flex;justify-content:space-between"><div><b>${r.name}</b> <span class="muted">${r.handle}</span><div class="muted xsmall">${r.note || ""}</div></div><b>${fmt(r.amount)} JOD</b></div>
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-emerald btn-sm" style="flex:1" onclick="payReq('${r.id}')">Pay</button><button class="btn btn-ghost btn-sm" style="flex:1" onclick="rejectReq('${r.id}')">Reject</button></div></div>`).join("") : '<div class="muted small">No incoming requests.</div>';
+      $("sent-list").innerHTML = state.sent.length ? state.sent.map((r) => `
+        <div class="req-row"><div style="display:flex;justify-content:space-between;align-items:center"><div><b>${r.name}</b> <span class="muted">${r.handle}</span><div class="muted xsmall">${r.note || ""} • ${r.status}</div></div>
+        ${r.status === "pending" ? `<button class="btn btn-soft-rose btn-sm" onclick="cancelReq('${r.id}')">Cancel</button>` : `<span class="muted small">${r.status}</span>`}</div></div>`).join("") : '<div class="muted small">No sent requests.</div>';
+    }
+    let reqBusy = false;
+    async function payReq(id) {
+      if (reqBusy) return; reqBusy = true;
+      const res = await api("/api/money/requests/" + encodeURIComponent(id) + "/pay", "bearer", {}, "POST");
+      reqBusy = false;
+      if (!res.ok) { walletToast(WalletAPI.message(res, "Could not pay request"), "error"); return; }
+      await Promise.all([loadBalance(), loadTransactions(), loadRequests()]);
+      walletToast("Request paid", "success");
+    }
+    async function rejectReq(id) {
+      if (reqBusy) return; reqBusy = true;
+      const res = await api("/api/money/requests/" + encodeURIComponent(id) + "/reject", "bearer", {}, "POST");
+      reqBusy = false;
+      if (!res.ok) { walletToast(WalletAPI.message(res, "Could not reject request"), "error"); return; }
+      await loadRequests();
+      walletToast("Request rejected", "info");
+    }
+    async function cancelReq(id) {
+      if (reqBusy) return; reqBusy = true;
+      const res = await api("/api/money/requests/" + encodeURIComponent(id) + "/cancel", "bearer", {}, "POST");
+      reqBusy = false;
+      if (!res.ok) { walletToast(WalletAPI.message(res, "Could not cancel request"), "error"); return; }
+      await loadRequests();
+      walletToast("Request cancelled", "info");
+    }
+    async function doRequest() {
+      if (reqBusy) return;
+      const from = $("r-from").value.trim();
+      const amtStr = $("r-amt").value.trim();
+      const amt = Number(amtStr);
+      if (!from) { walletToast("Enter a payer", "error"); return; }
+      if (!(amt > 0)) { walletToast("Enter a valid amount", "error"); return; }
+      const dec = amtStr.split(".")[1];
+      if (dec && dec.length > 2) { walletToast("Max 2 decimal places", "error"); return; }
+      const btn = $("v-request").querySelector("button.btn-indigo");
+      reqBusy = true; WalletAPI.busy(btn, true, "Sending...");
+      const body = { from: from, amount: amt };
+      const note = $("r-note").value.trim(); if (note) body.note = note;
+      const res = await api("/api/money/request", "bearer", body, "POST");
+      reqBusy = false; WalletAPI.busy(btn, false);
+      if (!res.ok) { walletToast(WalletAPI.message(res, "Could not send request"), "error"); return; }
+      ["r-from", "r-amt", "r-note"].forEach((i) => ($(i).value = ""));
+      await loadRequests();
+      reqTab("sent");
+      walletToast("Request sent", "success");
+    }
+
+    // ---- e-vouchers ----
+    const CATS = [["all", "All"], ["gaming", "Gaming"], ["app_stores", "App Stores"], ["streaming", "Streaming"]];
+    const filter = { category: "all", product: "all", avail: "all" };
+    function evTab(t) {
+      document.querySelectorAll("[data-etab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-etab") === t));
+      $("ev-store").style.display = t === "store" ? "block" : "none";
+      $("ev-mine").style.display = t === "mine" ? "block" : "none";
+      if (t === "mine") renderMyVouchers();
+    }
+    function renderCatPills() {
+      $("cat-pills").innerHTML = CATS.map(([k, l]) => `<button class="fpill ${filter.category === k ? "active" : ""}" onclick="setCat('${k}')">${l}</button>`).join("");
+      const prods = filter.category === "all" ? [] : [...new Set(state.vouchers.filter((v) => v.category === filter.category).map((v) => v.product))];
+      let html = `<button class="fpill ${filter.product === "all" ? "active" : ""}" onclick="setProd('all')">All Products</button>`;
+      html += prods.map((p) => `<button class="fpill ${filter.product === p ? "active" : ""}" onclick="setProd('${p}')">${p}</button>`).join("");
+      $("prod-pills").innerHTML = html;
+      $("prod-pills").style.display = prods.length ? "flex" : "none";
+    }
+    function setCat(k) { filter.category = k; filter.product = "all"; renderCatPills(); renderStore(); }
+    function setProd(p) { filter.product = p; renderCatPills(); renderStore(); }
+    function tint(cat) { return cat === "gaming" ? "rgba(79,70,229,.12)" : cat === "app_stores" ? "rgba(16,185,129,.12)" : "rgba(236,72,153,.12)"; }
+    function catLabel(c) { return c === "app_stores" ? "App Stores" : c.charAt(0).toUpperCase() + c.slice(1); }
+    function renderStore() {
+      const q = $("ev-search").value.trim().toLowerCase();
+      filter.avail = $("ev-avail").value;
+      const list = state.vouchers.filter((v) => {
+        if (filter.category !== "all" && v.category !== filter.category) return false;
+        if (filter.product !== "all" && v.product !== filter.product) return false;
+        const st = v.stock > 0 ? "in_stock" : "out_of_stock";
+        if (filter.avail !== "all" && st !== filter.avail) return false;
+        if (q && !(v.name.toLowerCase().includes(q) || v.product.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      $("voucher-grid").innerHTML = list.map((v) => {
+        const inStock = v.stock > 0;
+        const mono = v.product.slice(0, 1).toUpperCase();
+        return `<div class="vcard">
+          <div class="vbanner" style="background:${tint(v.category)}"><div class="vlogo"><img src="${v.imageUrl}" alt="" onerror="this.style.display='none';this.parentNode.innerHTML='<span class=\\'mono\\'>${mono}</span>'"/></div></div>
+          <div class="vbody">
+            <div class="vmeta"><span class="micro">${catLabel(v.category)}</span><span class="micro">${v.product}</span></div>
+            <div class="vname">${v.name}</div>
+            <div class="vprice">${fmt(v.price)} <small>JOD</small></div>
+            <div class="stock-pill ${inStock ? "in" : "out"}">${inStock ? "In Stock · " + v.stock + " left" : "Out of Stock"}</div>
+            <div style="margin-top:auto">${inStock
+              ? `<button class="btn btn-emerald btn-block" onclick="openCheckout('${v.voucherId}')">Buy Now</button>`
+              : `<button class="btn btn-block" disabled style="background:var(--bg-2);color:var(--muted);cursor:not-allowed">Out of Stock</button>`}</div>
+          </div></div>`;
+      }).join("") || '<div class="muted small">No vouchers match your filters.</div>';
+    }
+    function renderMyVouchers() {
+      $("my-voucher-grid").innerHTML = state.myVouchers.length ? state.myVouchers.map((m, i) => {
+        const mono = m.product.slice(0, 1).toUpperCase();
+        return `<div class="vcard"><div class="vbanner" style="background:rgba(16,185,129,.12)"><div class="vlogo"><img src="${m.imageUrl}" alt="" onerror="this.style.display='none';this.parentNode.innerHTML='<span class=\\'mono\\'>${mono}</span>'"/></div></div>
+          <div class="vbody">
+            <div class="vname">${m.name}</div>
+            <div class="muted xsmall">${m.product} • Purchased ${m.date}</div>
+            <div><b>${fmt(m.pricePaid)} JOD</b>${m.promo ? ` <span class="ev-pill">${m.promo}</span>` : ""}</div>
+            <div class="muted xsmall">PIN</div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <code id="pin-${i}" class="pin-box" style="flex:1;padding:8px;font-size:14px" data-pin="${m.pinCode}" data-shown="false">••••-••••-••••</code>
+              <button class="btn btn-ghost btn-sm" onclick="togglePin(${i})">Show</button>
+              <button class="btn btn-ghost btn-sm" onclick="copyText('${m.pinCode}')">Copy</button>
+            </div>
+            <div class="muted xsmall">Serial: ${m.serialNumber} • Expires: ${m.expires}</div>
+          </div></div>`;
+      }).join("") : '<div class="muted small">You have no vouchers yet.</div>';
+    }
+    function togglePin(i) {
+      const el = $("pin-" + i); const shown = el.getAttribute("data-shown") === "true";
+      el.textContent = shown ? "••••-••••-••••" : el.getAttribute("data-pin");
+      el.setAttribute("data-shown", shown ? "false" : "true");
+      el.nextElementSibling.textContent = shown ? "Show" : "Hide";
+    }
+    function copyText(t) {
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => walletToast("Copied to clipboard", "success"), () => walletToast("Copy failed", "error"));
+      else walletToast("Copy not available", "info");
+    }
+
+    // ---- checkout + promo ----
+    let checkout = { voucher: null, promo: null, idemKey: null };
+    function parsePromo(code) {
+      if (code === undefined || code === null) return { ok: true, promo: null };
+      const t = String(code).trim();
+      if (t === "") return { ok: true, promo: null };
+      const m = t.match(/^SUPPORT\s?(\d+)$/i);
+      if (!m) return { error: "Invalid promo code" };
+      const pct = parseInt(m[1], 10);
+      if (pct > 50) return { error: "Promo code discount cannot exceed 50%" };
+      if (pct <= 0) return { error: "Invalid promo code" };
+      return { ok: true, promo: { percent: pct, code: "SUPPORT" + pct } };
+    }
+    function openCheckout(id) {
+      const v = state.vouchers.find((x) => x.voucherId === id); if (!v || v.stock <= 0) return;
+      // fresh idempotency key each time the checkout is opened
+      checkout = { voucher: v, promo: null, idemKey: uuid() };
+      renderCheckout();
+      $("checkout-overlay").classList.add("open");
+    }
+    function closeCheckout() { closeModal("checkout-overlay"); }
+    function closeModal(id) { $(id).classList.remove("open"); }
+    function renderCheckout() {
+      const v = checkout.voucher; const mono = v.product.slice(0, 1).toUpperCase();
+      const disc = checkout.promo ? Math.round(v.price * (checkout.promo.percent / 100) * 100) / 100 : 0;
+      const total = Math.round((v.price - disc) * 100) / 100;
+      $("checkout-body").innerHTML = `
+        <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px">
+          <div class="vlogo"><img src="${v.imageUrl}" alt="" onerror="this.style.display='none';this.parentNode.innerHTML='<span class=\\'mono\\'>${mono}</span>'"/></div>
+          <div><div style="font-weight:700">${v.name}</div><div class="muted small">${catLabel(v.category)} • ${v.product}</div></div>
+        </div>
+        <div class="muted small" style="margin-bottom:12px">Wallet balance: <b>${fmt(state.balance)} JOD</b></div>
+        <label class="label">Promo Code (optional)</label>
+        ${checkout.promo
+          ? `<div class="applied-tag">${checkout.promo.code} applied (−${checkout.promo.percent}%) <button class="x-btn" style="font-size:16px" onclick="clearPromo()">&times;</button></div>`
+          : `<div style="display:flex;gap:8px"><input id="promo-input" class="input" placeholder="SUPPORT20" /><button class="btn btn-indigo" onclick="applyPromo()">Apply</button></div>
+             <div id="promo-err" class="error"></div>`}
+        <div style="margin:16px 0 4px">
+          <div class="sum-row"><span class="muted">Original Price</span><span>${fmt(v.price)} JOD</span></div>
+          ${checkout.promo ? `<div class="sum-row"><span class="muted">Promo Discount</span><span style="color:var(--emerald-dark)">−${checkout.promo.percent}% (−${fmt(disc)} JOD)</span></div>` : ""}
+          <div class="sum-row sum-total"><span>Total to Pay</span><span>${fmt(total)} JOD</span></div>
+        </div>
+        <button class="btn btn-emerald btn-block" style="margin-top:8px" onclick="confirmPurchase()">Confirm Purchase</button>`;
+    }
+    function applyPromo() {
+      const res = parsePromo($("promo-input").value);
+      if (res.error) { $("promo-err").textContent = res.error; return; }
+      checkout.promo = res.promo;
+      // promo change alters the payload -> use a fresh idempotency key
+      checkout.idemKey = uuid();
+      renderCheckout();
+      if (res.promo) walletToast("Promo applied", "success");
+    }
+    function clearPromo() {
+      checkout.promo = null;
+      checkout.idemKey = uuid();
+      renderCheckout();
+    }
+    let purchasing = false;
+    async function confirmPurchase() {
+      if (purchasing) return;
+      const v = checkout.voucher;
+      const body = { voucherId: v.voucherId };
+      if (checkout.promo) body.promoCode = checkout.promo.code;
+      const btn = $("checkout-body").querySelector("button.btn-emerald");
+      purchasing = true; WalletAPI.busy(btn, true, "Processing...");
+      const res = await api("/api/evouchers/purchase", "bearer", body, "POST", { "Idempotency-Key": checkout.idemKey });
+      purchasing = false; WalletAPI.busy(btn, false);
+      if (!res.ok) {
+        walletToast(WalletAPI.message(res, "Purchase could not be completed"), "error");
+        if (res.body && (res.body.error === "OUT_OF_STOCK" || res.body.error === "VOUCHER_UNAVAILABLE")) loadCatalog();
+        return;
+      }
+      const d = res.body.data || {};
+      closeCheckout();
+      await Promise.all([loadBalance(), loadTransactions(), loadCatalog(), loadMyVouchers()]);
+      const mono = (d.product || v.product || "E").slice(0, 1).toUpperCase();
+      const pin = d.pinCode || "";
+      const serial = d.serialNumber || "";
+      const exp = shortDate(d.expiresAt);
+      $("receipt-body").innerHTML = `
+        <div style="text-align:center;margin-bottom:14px"><div class="vlogo" style="margin:0 auto 10px"><img src="${d.imageUrl || v.imageUrl}" onerror="this.style.display='none';this.parentNode.innerHTML='<span class=\\'mono\\'>${mono}</span>'"/></div>
+        <div style="font-weight:700">${d.voucherName || v.name}</div><div class="muted small">Paid ${fmt(d.finalPrice)} JOD</div></div>
+        <div class="muted small" style="margin-bottom:6px">Your PIN code</div>
+        <div class="pin-box">${pin}</div>
+        <button class="btn btn-emerald btn-block" style="margin-top:12px" onclick="copyText('${pin}')">Copy PIN</button>
+        <div class="muted xsmall" style="text-align:center;margin-top:10px">Serial: ${serial} • Expires: ${exp}</div>`;
+      $("receipt-overlay").classList.add("open");
+      walletToast("Purchase successful", "success");
+    }
+
+    function logout() { WalletAPI.clearSession(); location.href = "/index.html"; }
+
+    // ---- server -> UI mappers ----
+    const TX_LABEL = { send: { in: "Received", out: "Sent" }, request_payment: { in: "Request paid", out: "Request payment" }, evoucher_purchase: "Digital voucher" };
+    function mapTx(t) {
+      const incoming = t.direction === "incoming";
+      const ev = t.type === "evoucher_purchase";
+      const label = ev ? TX_LABEL.evoucher_purchase : ((TX_LABEL[t.type] || {})[incoming ? "in" : "out"] || "Transfer");
+      return {
+        sign: incoming ? "+" : "-",
+        amount: t.amount,
+        title: ev ? "E-Voucher purchase" : (incoming ? t.from : t.to),
+        sub: t.note || label,
+        date: fmtDate(t.createdAt),
+        kind: ev ? "ev" : (incoming ? "in" : "out"),
+      };
+    }
+    function mapIncoming(r) { return { id: r.requestId, name: r.requester, handle: "@" + r.requester, amount: r.amount, note: r.note, status: r.status }; }
+    function mapSent(r) { return { id: r.requestId, name: r.payer, handle: "@" + r.payer, amount: r.amount, note: r.note, status: r.status }; }
+    function mapPurchase(p) {
+      return {
+        name: p.voucherName, product: p.product, imageUrl: p.imageUrl,
+        pricePaid: p.finalPrice, promo: p.promoCode || null, date: shortDate(p.createdAt),
+        pinCode: p.pinCode, serialNumber: p.serialNumber, expires: shortDate(p.expiresAt),
+      };
+    }
+
+    // ---- loaders ----
+    async function loadProfile() {
+      const r = await api("/api/account/profile");
+      if (!r.ok) return;
+      const u = r.body.data || {};
+      auth.name = u.name || ""; auth.username = u.username || ""; auth.phone = u.phone || ""; auth.email = u.email || "";
+      WalletAPI.setUser({ name: auth.name, username: auth.username, phone: auth.phone, email: auth.email });
+      syncIdentityUI();
+    }
+    async function loadBalance() {
+      const r = await api("/api/account/balance");
+      if (r.ok) { state.balance = Number((r.body.data || {}).balance) || 0; syncBalance(); }
+    }
+    async function loadTransactions() {
+      const r = await api("/api/money/transactions?limit=50");
+      if (r.ok) { state.transactions = ((r.body.data || {}).transactions || []).map(mapTx); syncBalance(); renderActivity(); }
+    }
+    async function loadRequests() {
+      const [inc, out] = await Promise.all([
+        api("/api/money/requests?direction=incoming&status=pending&limit=50"),
+        api("/api/money/requests?direction=outgoing&limit=50"),
+      ]);
+      if (inc.ok) state.incoming = ((inc.body.data || {}).requests || []).map(mapIncoming);
+      if (out.ok) state.sent = ((out.body.data || {}).requests || []).map(mapSent);
+      renderRequests();
+    }
+    async function loadCatalog() {
+      const r = await api("/api/evouchers");
+      if (r.ok) { state.vouchers = (r.body.data || {}).vouchers || []; renderCatPills(); renderStore(); }
+    }
+    async function loadMyVouchers() {
+      const r = await api("/api/evouchers/my-vouchers");
+      if (r.ok) { state.myVouchers = ((r.body.data || {}).purchases || []).map(mapPurchase); syncBalance(); renderMyVouchers(); }
+    }
+
+    // ---- init ----
+    syncIdentityUI();
+    syncThemeSwitch();
+    renderNav();
+    renderActivity();
+    renderRequests();
+    renderCatPills();
+    renderStore();
+    (async function init() {
+      await Promise.all([loadProfile(), loadBalance(), loadTransactions(), loadRequests(), loadCatalog(), loadMyVouchers()]);
+    })();
+  </script>
+</body>
+</html>

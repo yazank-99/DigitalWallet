@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Wallet — Verification</title>
+  <script>try { document.documentElement.setAttribute("data-theme", localStorage.getItem("walletTheme") || "light"); } catch (e) { document.documentElement.setAttribute("data-theme", "light"); }</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/wallet-theme.css" />
+  <script>
+    // Route guard: already signed in -> dashboard; no pending auth -> login
+    (function () {
+      try {
+        if (sessionStorage.getItem("walletToken")) { location.replace("/dashboard.html"); return; }
+        if (!sessionStorage.getItem("walletPendingAuth")) location.replace("/index.html");
+      } catch (e) { location.replace("/index.html"); }
+    })();
+  </script>
+</head>
+<body>
+  <button class="theme-toggle toggle-fixed" onclick="toggleTheme()" aria-label="Toggle theme"></button>
+
+  <div class="center-screen">
+    <div class="card auth-card fade-in">
+      <div class="stack" style="align-items:center; text-align:center; margin-bottom:22px;">
+        <div class="logo" style="background:var(--input-bg); margin-bottom:16px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--indigo)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H5.17L4 17.17V4z"/><path d="M8 9h8M8 12h5"/></svg>
+        </div>
+        <h1 class="title">Verification Code</h1>
+        <p class="subtitle">Enter the 5-digit code sent to <strong id="masked-phone" style="color:var(--text);">079****567</strong></p>
+      </div>
+
+      <div id="otp-notice" style="background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);border-radius:12px;padding:12px 14px;text-align:center;margin-bottom:16px">
+        <div class="subtitle" style="margin:0">Your verification code is</div>
+        <div style="font-size:26px;font-weight:800;letter-spacing:.12em;color:var(--emerald-dark);margin:4px 0"><span id="otp-code-display">—</span></div>
+        <div class="subtitle" style="margin:0;font-size:12px">Expires in <strong id="otp-countdown">05:00</strong></div>
+      </div>
+
+      <input id="otp" class="otp-input" type="text" inputmode="numeric" maxlength="5" placeholder="00000" />
+      <div id="otp-err" class="error" style="text-align:center;margin:8px 0 14px"></div>
+
+      <button class="btn btn-emerald btn-block" id="verify-btn" onclick="onVerify()">Verify &amp; Sign In</button>
+
+      <div class="row" style="justify-content:space-between; margin-top:18px;">
+        <button class="link" onclick="resendCode()">Resend Code</button>
+        <button class="link link-muted" onclick="backToLogin()">Back to Login</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/wallet-theme.js"></script>
+  <script src="/wallet-api.js"></script>
+  <script>
+    var pending = WalletAPI.getPending() || {};
+    var phone = pending.phone || "0791234567";
+    document.getElementById("masked-phone").textContent =
+      phone.length >= 10 ? phone.slice(0, 3) + "****" + phone.slice(-3) : "079****567";
+
+    var $ = function (id) { return document.getElementById(id); };
+    function setErr(m) { $("otp-err").textContent = m || ""; }
+
+    // ---- OTP notice + live countdown ----
+    var countdownTimer = null;
+    function showNotice() {
+      $("otp-code-display").textContent = pending.otp || "—";
+      startCountdown();
+    }
+    function startCountdown() {
+      if (countdownTimer) clearInterval(countdownTimer);
+      var endMs = pending.expiresAt ? new Date(pending.expiresAt).getTime()
+        : Date.now() + (Number(pending.expiresInSeconds) || 300) * 1000;
+      function tick() {
+        var left = Math.max(0, Math.round((endMs - Date.now()) / 1000));
+        var mm = String(Math.floor(left / 60)).padStart(2, "0");
+        var ss = String(left % 60).padStart(2, "0");
+        $("otp-countdown").textContent = mm + ":" + ss;
+        if (left <= 0) { clearInterval(countdownTimer); $("otp-countdown").textContent = "00:00"; }
+      }
+      tick();
+      countdownTimer = setInterval(tick, 1000);
+    }
+    showNotice();
+
+    // ---- resend ----
+    async function resendCode() {
+      var res = await WalletAPI.apiRequest("/api/auth/resend-otp", { method: "POST", authMode: "public", body: { phone: phone } });
+      if (!res.ok) { setErr(WalletAPI.message(res, "Could not resend code")); walletToast(WalletAPI.message(res), "error"); return; }
+      pending.otp = res.body.otp;
+      pending.expiresInSeconds = res.body.expiresInSeconds || 300;
+      pending.expiresAt = res.body.expiresAt;
+      WalletAPI.setPending(pending);
+      $("otp").value = "";
+      setErr("");
+      showNotice();
+      walletToast("A new verification code has been sent", "success");
+    }
+
+    // ---- verify -> login ----
+    async function onVerify() {
+      setErr("");
+      var code = $("otp").value.trim();
+      if (!/^\d{5}$/.test(code)) { setErr("Enter the 5-digit code"); return; }
+      var btn = $("verify-btn");
+      WalletAPI.busy(btn, true, "Verifying...");
+
+      var vr = await WalletAPI.apiRequest("/api/auth/verify-otp", { method: "POST", authMode: "public", body: { phone: phone, otp: code } });
+      if (!vr.ok) { WalletAPI.busy(btn, false); setErr(WalletAPI.message(vr, "Invalid verification code")); return; }
+
+      // chain straight into login with saved credentials
+      var lr = await WalletAPI.apiRequest("/api/auth/login", { method: "POST", authMode: "public", body: { username: pending.username, password: pending.password } });
+      WalletAPI.busy(btn, false);
+      if (!lr.ok) {
+        setErr(WalletAPI.message(lr, "Sign-in failed") + " — please start again.");
+        walletToast(WalletAPI.message(lr, "Sign-in failed"), "error");
+        return;
+      }
+
+      var token = lr.body && lr.body.data && lr.body.data.bearerToken;
+      WalletAPI.setToken(token);
+      if (lr.body.data && lr.body.data.user) WalletAPI.setUser(lr.body.data.user);
+      WalletAPI.clearPending();
+      WalletAPI.clearPublicToken();
+      location.href = "/dashboard.html";
+    }
+
+    function backToLogin() {
+      WalletAPI.clearPending();
+      WalletAPI.clearPublicToken();
+      location.href = "/index.html";
+    }
+    document.addEventListener("keydown", function (e) { if (e.key === "Enter") onVerify(); });
+  </script>
+</body>
+</html>

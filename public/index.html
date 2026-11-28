@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Wallet — Sign In</title>
+  <script>try { document.documentElement.setAttribute("data-theme", localStorage.getItem("walletTheme") || "light"); } catch (e) { document.documentElement.setAttribute("data-theme", "light"); }</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/wallet-theme.css" />
+</head>
+<body>
+  <button class="theme-toggle toggle-fixed" onclick="toggleTheme()" aria-label="Toggle theme"></button>
+
+  <div class="center-screen">
+    <div class="card auth-card fade-in">
+      <div class="stack" style="align-items:center; text-align:center; margin-bottom:26px;">
+        <div class="logo" style="margin-bottom:16px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><circle cx="17" cy="14.5" r="1.5" fill="currentColor"/></svg>
+        </div>
+        <h1 class="title">Sign In</h1>
+        <p class="subtitle">Access your secure Digital Wallet</p>
+      </div>
+
+      <div class="field">
+        <label class="label" for="username">Username</label>
+        <input id="username" class="input" type="text" placeholder="yazan" autocomplete="off" />
+        <span class="error" id="err-username"></span>
+      </div>
+
+      <div class="field">
+        <label class="label" for="phone">Phone Number</label>
+        <input id="phone" class="input" type="text" placeholder="0791234567" autocomplete="off" />
+        <span class="error" id="err-phone"></span>
+      </div>
+
+      <div class="field">
+        <label class="label" for="password">Password</label>
+        <div class="input-wrap">
+          <input id="password" class="input" type="password" placeholder="••••••••" style="padding-right:42px;" />
+          <button type="button" class="eye-btn" id="eye-btn" onclick="togglePwd('password', this)"></button>
+        </div>
+        <span class="error" id="err-password"></span>
+      </div>
+
+      <button class="btn btn-emerald btn-block" id="submit-btn" onclick="onSubmitLogin()" style="margin-top:6px;">
+        <span id="submit-label">Continue</span>
+      </button>
+      <p class="subtitle" style="text-align:center; margin-top:18px; font-size:12px;">Protected by multi-factor verification</p>
+    </div>
+  </div>
+
+  <script src="/wallet-theme.js"></script>
+  <script src="/wallet-api.js"></script>
+  <script>
+    // already signed in? go straight to dashboard
+    try { if (WalletAPI.getToken()) location.replace("/dashboard.html"); } catch (e) {}
+
+    document.getElementById("eye-btn").innerHTML = window.WALLET_EYE;
+
+    function clearErrors() {
+      ["username", "phone", "password"].forEach(function (f) { document.getElementById("err-" + f).textContent = ""; });
+    }
+
+    async function onSubmitLogin() {
+      clearErrors();
+      var u = document.getElementById("username").value.trim();
+      var p = document.getElementById("phone").value.trim();
+      var pw = document.getElementById("password").value;
+      var ok = true;
+      if (!u) { document.getElementById("err-username").textContent = "Username is required"; ok = false; }
+      if (!/^07\d{8}$/.test(p)) { document.getElementById("err-phone").textContent = "Enter a valid Jordan phone (07xxxxxxxx)"; ok = false; }
+      if (!pw) { document.getElementById("err-password").textContent = "Password is required"; ok = false; }
+      if (!ok) { walletToast("Please fix the highlighted fields", "error"); return; }
+
+      var btn = document.getElementById("submit-btn");
+      WalletAPI.busy(btn, true, '<span id="submit-label">Preparing safe session...</span>');
+
+      var res = await WalletAPI.apiRequest("/api/auth/request-otp", { method: "POST", authMode: "public", body: { phone: p } });
+      WalletAPI.busy(btn, false);
+
+      if (!res.ok) {
+        var msg = WalletAPI.message(res, "Could not send verification code");
+        document.getElementById("err-phone").textContent = msg;
+        walletToast(msg, "error");
+        return;
+      }
+
+      WalletAPI.setPending({
+        username: u,
+        phone: p,
+        password: pw,
+        otp: res.body.otp,
+        expiresInSeconds: res.body.expiresInSeconds || 300,
+        expiresAt: res.body.expiresAt,
+      });
+      location.href = "/otp.html";
+    }
+
+    // submit on Enter
+    document.addEventListener("keydown", function (e) { if (e.key === "Enter") onSubmitLogin(); });
+  </script>
+</body>
+</html>

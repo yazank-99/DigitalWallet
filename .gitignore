@@ -1,0 +1,36 @@
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Dependencies & Logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Runtime / shared state
+.server-shutdown.json
+
+# QA, Docs & Internal Sandbox Files
+seed.js
+API-DOCS.md
+postman-collection.json
+*.postman_collection.json
+*.postman_environment.json
+newman/
+reports/
+buggy-api.js
+public/playground.html
+index_1.html
+QA-BUG-HUNT-ANSWERS.md
+QA-CHALLENGE.md
+project-full-context.md
+CLAUDE.md
+.claude/
+
+# Editor & OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+data.js

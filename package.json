@@ -1,0 +1,23 @@
+{
+  "name": "wallet-api-demo",
+  "version": "1.0.0",
+  "description": "Wallet API Demo - For Learning & Postman Testing",
+  "scripts": {
+    "start": "node start.js",
+    "start:prod": "node render-start.js",
+    "gateway": "node gateway.js",
+    "internal": "node internal-service.js",
+    "seed": "node seed.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
+    "express": "^4.18.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^9.13.1",
+    "xml2js": "^0.6.2"
+  }
+}
