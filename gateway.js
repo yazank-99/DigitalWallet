@@ -315,7 +315,7 @@ const requestOtpHandler = async (req, res) => {
     });
   }
 
-  const { phone } = req.body;
+  const { phone, password } = req.body;
 
 
   if (!/^07\d{8}$/.test(phone)) {
@@ -330,14 +330,35 @@ const requestOtpHandler = async (req, res) => {
   }
 
   const user = await User.findOne({ phone });
-  if (!user) {
-    const allUsers = await User.find();
+
+  if (password !== undefined) {
+    if (!user || typeof password !== "string" || user.password !== password) {
+      return res.status(400).json({
+        success: false,
+        error: "INVALID_CREDENTIALS",
+        message: "Invalid phone number or password",
+      });
+    }
+  } else if (!user) {
     return res.status(400).json({
       success: false,
-      error: "USER_NOT_FOUND",
-      message: "No account found with this phone number",
-      received: phone,
-      availableForDemo: allUsers.map((u) => u.phone),
+      error: "INVALID_CREDENTIALS",
+      message: "Invalid phone number or password",
+    });
+  }
+
+  if (user.status !== "active") {
+    return res.status(403).json({ success: false, error: "ACCOUNT_DEACTIVATED", message: "This account has been deactivated" });
+  }
+
+  if (serverState.getUserShutDownById(user._id.toString())) {
+    return res.status(503).json({
+      success: false,
+      error: "USER_SERVER_SHUTDOWN",
+      message: "Your server session is shut down. Send POST /api/server/restart to recover.",
+      scope: "user-only",
+      dbConnectedBit: 0,
+      dbDisconnectedBit: 1,
     });
   }
 
@@ -392,13 +413,10 @@ const resendOtpHandler = async (req, res) => {
 
   const user = await User.findOne({ phone });
   if (!user) {
-    const allUsers = await User.find();
     return res.status(400).json({
       success: false,
-      error: "USER_NOT_FOUND",
-      message: "No account found with this phone number",
-      received: phone,
-      availableForDemo: allUsers.map((u) => u.phone),
+      error: "INVALID_CREDENTIALS",
+      message: "Invalid phone number or password",
     });
   }
   if (user.status !== "active") {
@@ -509,24 +527,17 @@ app.post("/api/auth/otp/verify", verifyPublicToken, requireDbConnected, requireJ
 app.post("/api/auth/verify-otp", verifyPublicToken, requireDbConnected, requireJsonBody, verifyOtpHandler);
 
 app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBody, async (req, res) => {
-  const validation = validateRequired(req.body, [
-    { name: "username", type: "string", description: "Account username" },
-    { name: "password", type: "string", description: "Account password" },
-  ]);
+  const { phone, username, password } = req.body;
 
-  if (!validation.valid) {
+  if (typeof password !== "string" || (typeof phone !== "string" && typeof username !== "string")) {
     return res.status(400).json({
       success: false,
       error: "VALIDATION_ERROR",
       message: "Bad Request - Missing required fields",
-      requiredFields: ["username", "password"],
-      missingFields: validation.missing,
-      validationErrors: validation.errors,
-      example: { username: "yazan", password: "pass123" },
+      requiredFields: ["password", "phone OR username"],
+      example: { phone: "0791234567", password: "pass123" },
     });
   }
-
-  const { username, password } = req.body;
 
   const session = sessions[req.sessionId];
   if (!session.otpVerified) {
@@ -542,17 +553,25 @@ app.post("/api/auth/login", verifyPublicToken, requireDbConnected, requireJsonBo
     });
   }
 
-  const user = await User.findOne({ username, password });
-  if (!user) {
-    const allUsers = await User.find();
+  let user;
+  if (typeof phone === "string") {
+    if (phone !== session.phone) {
+      return res.status(400).json({
+        success: false,
+        error: "INVALID_CREDENTIALS",
+        message: "Invalid phone number or password",
+      });
+    }
+    user = await User.findOne({ phone, password });
+  } else {
+    user = await User.findOne({ username: username.trim(), password });
+  }
+
+  if (!user || user.phone !== session.phone) {
     return res.status(400).json({
       success: false,
       error: "INVALID_CREDENTIALS",
-      message: "Username or password is incorrect",
-      availableForDemo: allUsers.map((u) => ({
-        username: u.username,
-        password: u.password,
-      })),
+      message: "Invalid phone number or password",
     });
   }
 

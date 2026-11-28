@@ -23,22 +23,18 @@
         <p class="subtitle">Access your secure Digital Wallet</p>
       </div>
 
-      <div class="field">
-        <label class="label" for="username">Username</label>
-        <input id="username" class="input" type="text" placeholder="yazan" autocomplete="off" />
-        <span class="error" id="err-username"></span>
-      </div>
+      <div class="error" id="form-error" style="margin-bottom:12px; text-align:center; padding:10px 12px; border-radius:10px; background:rgba(244,63,94,0.10); display:none;"></div>
 
       <div class="field">
         <label class="label" for="phone">Phone Number</label>
-        <input id="phone" class="input" type="text" placeholder="0791234567" autocomplete="off" />
+        <input id="phone" class="input" type="text" placeholder="07xxxxxxxx" autocomplete="off" maxlength="10" inputmode="numeric" pattern="07[0-9]{8}" />
         <span class="error" id="err-phone"></span>
       </div>
 
       <div class="field">
         <label class="label" for="password">Password</label>
         <div class="input-wrap">
-          <input id="password" class="input" type="password" placeholder="••••••••" style="padding-right:42px;" />
+          <input id="password" class="input" type="password" placeholder="Password" style="padding-right:42px;" />
           <button type="button" class="eye-btn" id="eye-btn" onclick="togglePwd('password', this)"></button>
         </div>
         <span class="error" id="err-password"></span>
@@ -59,17 +55,29 @@
 
     document.getElementById("eye-btn").innerHTML = window.WALLET_EYE;
 
+    var phoneInput = document.getElementById("phone");
+    phoneInput.addEventListener("input", function () {
+      phoneInput.value = phoneInput.value.replace(/\D/g, "").slice(0, 10);
+    });
+
+    function showFormError(msg) {
+      var box = document.getElementById("form-error");
+      box.textContent = msg;
+      box.style.display = "block";
+    }
+
     function clearErrors() {
-      ["username", "phone", "password"].forEach(function (f) { document.getElementById("err-" + f).textContent = ""; });
+      ["phone", "password"].forEach(function (f) { document.getElementById("err-" + f).textContent = ""; });
+      var box = document.getElementById("form-error");
+      box.textContent = "";
+      box.style.display = "none";
     }
 
     async function onSubmitLogin() {
       clearErrors();
-      var u = document.getElementById("username").value.trim();
-      var p = document.getElementById("phone").value.trim();
+      var p = phoneInput.value.trim();
       var pw = document.getElementById("password").value;
       var ok = true;
-      if (!u) { document.getElementById("err-username").textContent = "Username is required"; ok = false; }
       if (!/^07\d{8}$/.test(p)) { document.getElementById("err-phone").textContent = "Enter a valid Jordan phone (07xxxxxxxx)"; ok = false; }
       if (!pw) { document.getElementById("err-password").textContent = "Password is required"; ok = false; }
       if (!ok) { walletToast("Please fix the highlighted fields", "error"); return; }
@@ -77,18 +85,17 @@
       var btn = document.getElementById("submit-btn");
       WalletAPI.busy(btn, true, '<span id="submit-label">Preparing safe session...</span>');
 
-      var res = await WalletAPI.apiRequest("/api/auth/request-otp", { method: "POST", authMode: "public", body: { phone: p } });
+      var res = await WalletAPI.apiRequest("/api/auth/otp/send", { method: "POST", authMode: "public", body: { phone: p, password: pw } });
       WalletAPI.busy(btn, false);
 
-      if (!res.ok) {
-        var msg = WalletAPI.message(res, "Could not send verification code");
-        document.getElementById("err-phone").textContent = msg;
+      if (!res.ok || !res.body.success) {
+        var msg = WalletAPI.message(res, "Invalid phone number or password");
+        showFormError(msg);
         walletToast(msg, "error");
         return;
       }
 
       WalletAPI.setPending({
-        username: u,
         phone: p,
         password: pw,
         otp: res.body.otp,

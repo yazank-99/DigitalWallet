@@ -109,7 +109,7 @@
       if (!vr.ok) { WalletAPI.busy(btn, false); setErr(WalletAPI.message(vr, "Invalid verification code")); return; }
 
 
-      var lr = await WalletAPI.apiRequest("/api/auth/login", { method: "POST", authMode: "public", body: { username: pending.username, password: pending.password } });
+      var lr = await WalletAPI.apiRequest("/api/auth/login", { method: "POST", authMode: "public", body: { phone: phone, password: pending.password } });
       WalletAPI.busy(btn, false);
       if (!lr.ok) {
         setErr(WalletAPI.message(lr, "Sign-in failed") + " — please start again.");
